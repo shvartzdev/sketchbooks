@@ -5,44 +5,66 @@ import { sectionsFor } from '../lib/sections.js'
 // Цвета стикеров: приглушённые, как у бумажных закладок, и различимые рядом.
 export const BOOKMARK_COLORS = ['#e8b84a', '#e07a5f', '#86b59c', '#6f9ec8', '#b99ad6']
 
-function BookmarkStart({ bookmark, pages, onChange }) {
-  const [number, setNumber] = useState(String(bookmark.start + 1))
+function BookmarkRange({ bookmark, pages, minStart, maxEnd, onChange }) {
+  const [start, setStart] = useState(String(bookmark.start + 1))
+  const [end, setEnd] = useState(String(bookmark.end + 1))
   const [saving, setSaving] = useState(false)
 
   useEffect(() => {
-    setNumber(String(bookmark.start + 1))
-  }, [bookmark.start])
+    setStart(String(bookmark.start + 1))
+    setEnd(String(bookmark.end + 1))
+  }, [bookmark.start, bookmark.end])
 
   const submit = async (e) => {
     e.preventDefault()
+    const startPage = pages[Number(start) - 1]
+    const endPage = pages[Number(end) - 1]
+    if (!startPage || !endPage) {
+      e.currentTarget.reportValidity()
+      return
+    }
     setSaving(true)
     try {
-      await onChange(pages[Number(number) - 1].id)
+      await onChange({ pageId: startPage.id, endPageId: endPage.id })
     } finally {
       setSaving(false)
     }
   }
 
   return (
-    <form className="bookmark-start" onSubmit={submit}>
+    <form className="bookmark-range-form" onSubmit={submit}>
       <label>
         Начало:
         <input
           type="number"
-          min="1"
-          max={pages.length}
+          min={minStart}
+          max={Number(end) || bookmark.end + 1}
           step="1"
           required
           disabled={saving}
-          value={number}
+          value={start}
           aria-label={`Начальная страница раздела ${bookmark.title}`}
-          onChange={(e) => setNumber(e.target.value)}
+          onChange={(e) => setStart(e.target.value)}
+        />
+      </label>
+      <label>
+        Конец:
+        <input
+          type="number"
+          min={Number(start) || bookmark.start + 1}
+          max={maxEnd}
+          step="1"
+          required
+          disabled={saving}
+          value={end}
+          aria-label={`Последняя страница раздела ${bookmark.title}`}
+          onChange={(e) => setEnd(e.target.value)}
         />
       </label>
       <button
         type="submit"
         className="link-btn small"
-        aria-label={`Изменить начало раздела ${bookmark.title}`}
+        aria-label={`Сохранить границы раздела ${bookmark.title}`}
         disabled={saving}
       >
         {saving ? 'Сохраняем…' : 'ОК'}
@@ -51,11 +73,14 @@ function BookmarkStart({ bookmark, pages, onChange }) {
   )
 }
 
-/*
- * Закладки книжки — список рядом с разворотом. Здесь их заводят на текущую
- * страницу, называют, перекрашивают, переносят и удаляют. Сами стикеры
- * живут на листах, а это пульт к ним.
- */
+function persistRanges(sections, pages) {
+  return sections.map(({ start, end, ...bookmark }) => ({
+    ...bookmark,
+    ...(pages[end] ? { endPageId: pages[end].id } : {}),
+  }))
+}
+
+/* Закладки книжки — список разделов с диапазонами и настройками стикеров. */
 export default function BookmarksPanel({ bookmarks, pages, current, onChange, onGo, onClose }) {
   const ref = useRef(null)
   const fresh = useRef(null) // только что заведённая: сразу даём её назвать
@@ -81,43 +106,61 @@ export default function BookmarksPanel({ bookmarks, pages, current, onChange, on
     fresh.current = null
   })
 
-  const update = (id, patch) => onChange(bookmarks.map((b) => (b.id === id ? { ...b, ...patch } : b)))
+  const sorted = sectionsFor(bookmarks, pages)
+  const startsAtCurrent = sorted.some((section) => section.start === current)
 
   const add = () => {
     const page = pages[current]
     if (!page) return
+    if (startsAtCurrent) return
+
     const id = uid()
+    const containing = sorted.find((section) => current >= section.start && current <= section.end)
+    const next = sorted.find((section) => section.start > current)
+    const end = containing ? containing.end : (next?.start ?? pages.length) - 1
+    const nextBookmarks = persistRanges(sorted, pages).map((bookmark) =>
+      containing?.id === bookmark.id
+        ? { ...bookmark, endPageId: pages[current - 1].id }
+        : bookmark,
+    )
     fresh.current = id
     onChange([
-      ...bookmarks,
+      ...nextBookmarks,
       {
         id,
         pageId: page.id,
+        endPageId: pages[end].id,
         title: 'Раздел',
         color: BOOKMARK_COLORS[bookmarks.length % BOOKMARK_COLORS.length],
       },
     ])
   }
 
-  const sorted = sectionsFor(bookmarks, pages)
+  const update = (id, patch) =>
+    onChange(persistRanges(sorted, pages).map((b) => (b.id === id ? { ...b, ...patch } : b)))
 
   return (
     <div className="bookmarks-panel" ref={ref}>
       <div className="bookmarks-head">
         <span>Закладки</span>
-        <button className="btn btn-primary small-btn" onClick={add} disabled={!pages[current]}>
+        <button
+          className="btn btn-primary small-btn"
+          onClick={add}
+          disabled={!pages[current] || startsAtCurrent}
+          title={startsAtCurrent ? 'На этой странице уже начинается раздел' : undefined}
+        >
           + на стр. {current + 1}
         </button>
       </div>
 
       {sorted.length === 0 ? (
         <p className="muted small bookmarks-empty">
-          Закладка отмечает начало раздела и торчит из обреза, как стикер. Откройте нужную
+          Закладка отмечает диапазон страниц и торчит из обреза, как стикер. Откройте нужную
           страницу и нажмите «+».
         </p>
       ) : (
         <ul className="bookmarks-list">
-          {sorted.map((b) => (
+          {sorted.map((b, index) => (
             <li key={b.id} data-id={b.id}>
               <div className="bookmark-row">
                 <span className="bookmark-dot" style={{ background: b.color }} />
@@ -153,7 +196,7 @@ export default function BookmarksPanel({ bookmarks, pages, current, onChange, on
                 <button
                   className="link-btn small danger"
                   title="Удалить закладку"
-                  onClick={() => onChange(bookmarks.filter((x) => x.id !== b.id))}
+                  onClick={() => onChange(persistRanges(sorted, pages).filter((x) => x.id !== b.id))}
                 >
                   ×
                 </button>
@@ -168,20 +211,15 @@ export default function BookmarksPanel({ bookmarks, pages, current, onChange, on
                     onClick={() => update(b.id, { color: c })}
                   />
                 ))}
-                {pages[current] && pages[current].id !== b.pageId && (
-                  <button
-                    className="link-btn small"
-                    onClick={() => update(b.id, { pageId: pages[current].id })}
-                    title="Переставить закладку на открытую страницу"
-                  >
-                    перенести на стр. {current + 1}
-                  </button>
+                {b.end >= b.start && (
+                  <BookmarkRange
+                    bookmark={b}
+                    pages={pages}
+                    minStart={sorted[index - 1] ? sorted[index - 1].end + 2 : 1}
+                    maxEnd={sorted[index + 1]?.start ?? pages.length}
+                    onChange={(range) => update(b.id, range)}
+                  />
                 )}
-                <BookmarkStart
-                  bookmark={b}
-                  pages={pages}
-                  onChange={(pageId) => update(b.id, { pageId })}
-                />
               </div>
             </li>
           ))}

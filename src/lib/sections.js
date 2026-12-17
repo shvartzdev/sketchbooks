@@ -6,7 +6,9 @@ export function sectionsFor(bookmarks, pages) {
     .sort((a, b) => a.start - b.start)
   return sorted.map((bookmark, index) => ({
     ...bookmark,
-    end: (sorted[index + 1]?.start ?? pages.length) - 1,
+    end:
+      pageIndex.get(bookmark.endPageId) ??
+      (sorted[index + 1]?.start ?? pages.length) - 1,
   }))
 }
 
@@ -21,27 +23,36 @@ export function hiddenPageIndexes(sections) {
 
 export function bookmarksToManifest(bookmarks, pages) {
   const pageIndex = new Map(pages.map((page, index) => [page.id, index]))
+  const sections = new Map(sectionsFor(bookmarks, pages).map((section) => [section.id, section]))
   return bookmarks
     .filter((bookmark) => pageIndex.has(bookmark.pageId))
-    .map((bookmark) => ({
-      id: bookmark.id,
-      title: bookmark.title,
-      color: bookmark.color,
-      page: pageIndex.get(bookmark.pageId),
-      ...(bookmark.hidden ? { hidden: true } : {}),
-    }))
+    .map((bookmark) => {
+      const section = sections.get(bookmark.id)
+      return {
+        id: bookmark.id,
+        title: bookmark.title,
+        color: bookmark.color,
+        page: pageIndex.get(bookmark.pageId),
+        ...(section && section.end >= section.start ? { endPage: section.end } : {}),
+        ...(bookmark.hidden ? { hidden: true } : {}),
+      }
+    })
 }
 
 export function bookmarksFromManifest(bookmarks, pages) {
   return bookmarks
     .filter((bookmark) => pages[bookmark.page])
-    .map((bookmark) => ({
-      id: bookmark.id,
-      title: bookmark.title,
-      color: bookmark.color,
-      pageId: pages[bookmark.page].id,
-      ...(bookmark.hidden ? { hidden: true } : {}),
-    }))
+    .map((bookmark) => {
+      const endPage = pages[bookmark.endPage]
+      return {
+        id: bookmark.id,
+        title: bookmark.title,
+        color: bookmark.color,
+        pageId: pages[bookmark.page].id,
+        ...(endPage ? { endPageId: endPage.id } : {}),
+        ...(bookmark.hidden ? { hidden: true } : {}),
+      }
+    })
 }
 
 export function visibleSlots(pages, hidden) {
