@@ -10,7 +10,15 @@ import ItemView from './ItemView.jsx'
  * thumbs — режим для ленты и обзора: берём уменьшенные копии, иначе сотня
  * страниц заставит браузер декодировать сотню полноразмерных снимков.
  */
-function PageContent({ page, number, showNumber = true, side = 'right', thumbs = false, eager = false }) {
+function PageContent({
+  page,
+  number,
+  showNumber = true,
+  side = 'right',
+  thumbs = false,
+  eager = false,
+  onPhotoClick,
+}) {
   if (!page) return null
   const items = page.items || []
   const pick = (full, small) => (thumbs ? small || full : full)
@@ -27,25 +35,41 @@ function PageContent({ page, number, showNumber = true, side = 'right', thumbs =
           loading={thumbs && !eager ? 'lazy' : 'eager'}
         />
       )}
-      {items.map((it) => (
-        <div
-          key={it.id}
-          className="page-item"
-          style={{
-            left: `${it.x * 100}%`,
-            top: `${it.y * 100}%`,
-            width: `${it.w * 100}%`,
-            height: `${it.h * 100}%`,
-            transform: it.rot ? `rotate(${it.rot}deg)` : undefined,
-          }}
-        >
-          {it.kind === 'text' ? (
-            <TextBlock item={it} />
-          ) : (
-            <ItemView item={it} thumbs={thumbs} eager={eager} />
-          )}
-        </div>
-      ))}
+      {items.map((it) => {
+        const zoomable =
+          it.kind !== 'text' && Boolean(onPhotoClick) && !isPageBackgroundImage(it)
+        const ItemContainer = zoomable ? 'button' : 'div'
+        return (
+          <ItemContainer
+            key={it.id}
+            className={'page-item' + (zoomable ? ' page-item-zoomable' : '')}
+            style={{
+              left: `${it.x * 100}%`,
+              top: `${it.y * 100}%`,
+              width: `${it.w * 100}%`,
+              height: `${it.h * 100}%`,
+              transform: it.rot ? `rotate(${it.rot}deg)` : undefined,
+            }}
+            data-photo-id={it.kind === 'text' ? undefined : it.id}
+            {...(zoomable
+              ? {
+                  type: 'button',
+                  'aria-label': 'Открыть фотографию на весь экран',
+                  onClick: (e) => {
+                    e.stopPropagation()
+                    onPhotoClick(it)
+                  },
+                }
+              : {})}
+          >
+            {it.kind === 'text' ? (
+              <TextBlock item={it} />
+            ) : (
+              <ItemView item={it} thumbs={thumbs} eager={eager} />
+            )}
+          </ItemContainer>
+        )
+      })}
       {showNumber && number != null && (
         <span className={'page-number page-number-' + side}>{number}</span>
       )}
@@ -79,3 +103,15 @@ export function TextBlock({ item, fontSize }) {
 }
 
 export default memo(PageContent)
+
+// Полноформатная картинка — это сама страница, а не отдельное фото поверх неё.
+export function isPageBackgroundImage(item) {
+  return (
+    item.kind !== 'text' &&
+    !item.rot &&
+    Math.abs(item.x ?? 0) <= 0.02 &&
+    Math.abs(item.y ?? 0) <= 0.02 &&
+    (item.w ?? 0) >= 0.9 &&
+    (item.h ?? 0) >= 0.9
+  )
+}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { addPages, deletePage, getBook, listPages, updateBook, updatePage, uid } from '../lib/db.js'
+import { addPages, deletePage, getBook, insertPages, listPages, updateBook, updatePage, uid } from '../lib/db.js'
 import { prepareScans } from '../lib/images.js'
 import { deriveCropH } from '../lib/crop.js'
 import { askPermission, folderState, getFolder, syncBook } from '../lib/folder.js'
@@ -10,10 +10,11 @@ import { prefetch, stopPrefetch } from '../lib/prefetch.js'
 import { EDITOR } from '../lib/mode.js'
 import Overview from './Overview.jsx'
 import PageRail from './PageRail.jsx'
-import PageContent from './PageContent.jsx'
+import PageContent, { isPageBackgroundImage } from './PageContent.jsx'
 import BookCover from './BookCover.jsx'
 import PageEditor from './PageEditor.jsx'
 import PageZoom from './PageZoom.jsx'
+import PhotoZoom from './PhotoZoom.jsx'
 import BookmarksPanel from './BookmarksPanel.jsx'
 import { Confirm, NumberAsk } from './Dialog.jsx'
 
@@ -57,6 +58,7 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
   const [editing, setEditing] = useState(null) // индекс страницы, открытой крупно
   const [ask, setAsk] = useState(null)
   const [zoom, setZoom] = useState(null) // страница, открытая крупно (витрина)
+  const [photoZoom, setPhotoZoom] = useState(null)
   const [marksOpen, setMarksOpen] = useState(false) // панель закладок
   const [preload, setPreload] = useState(null) // { done, total } — довозим книжку
   const [renaming, setRenaming] = useState(false)
@@ -357,7 +359,8 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
   useEffect(() => {
     const onKey = (e) => {
       if (e.target.matches?.('input, textarea')) return
-      if (editing !== null || ask || zoom !== null) return // модалки разбираются с клавишами сами
+      if (editing !== null || ask || zoom !== null || photoZoom !== null)
+        return // модалки разбираются с клавишами сами
       if (e.key === 'Escape') {
         if (overview) setOverview(false)
         else onBack()
@@ -373,7 +376,7 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [ask, editing, goTo, maxTurn, onBack, overview, step, zoom])
+  }, [ask, editing, goTo, maxTurn, onBack, overview, photoZoom, step, zoom])
 
   // сообщение само уходит: это уведомление, а не диалог
   useEffect(() => {
@@ -403,6 +406,26 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
       setPendingPage(fresh.length - n)
     },
     [bookId, reload],
+  )
+
+  const insertBlanksAfterSpread = useCallback(
+    async (count) => {
+      const n = Math.max(1, Math.min(500, Math.round(count) || 0))
+      const lastPage = activePages.length
+        ? Math.max(...activePages)
+        : index === 0
+          ? -1
+          : pages.length - 1
+      const at = lastPage + 1
+      await insertPages(
+        bookId,
+        at,
+        Array.from({ length: n }, () => ({ items: [] })),
+      )
+      await reload()
+      setPendingPage(at)
+    },
+    [activePages, bookId, index, pages.length, reload],
   )
 
   // доли страницы под картинку: вписываем целиком, пропорции сохраняем
@@ -664,6 +687,7 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
     },
     [ensureEditable],
   )
+  const openPhotoZoom = useCallback((item) => setPhotoZoom(item), [])
 
   const saveBookmarks = useCallback(
     async (next) => {
@@ -726,6 +750,26 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
     if (wasDragged() || !pages.length) return
     const rect = stageRef.current.getBoundingClientRect()
     const slot = e.clientX < rect.left + rect.width / 2 ? leftSlot : rightSlot
+    if (slot?.kind === 'page') {
+      const page = pages[slot.index]
+      const stagePhotos = [...stageRef.current.querySelectorAll('[data-photo-id]')]
+      const photoUnderPoint = page?.items?.slice().reverse().find((item) => {
+        if (isPageBackgroundImage(item)) return false
+        const element = stagePhotos.find((node) => node.dataset.photoId === item.id)
+        if (!element) return false
+        const bounds = element.getBoundingClientRect()
+        return (
+          e.clientX >= bounds.left &&
+          e.clientX <= bounds.right &&
+          e.clientY >= bounds.top &&
+          e.clientY <= bounds.bottom
+        )
+      })
+      if (photoUnderPoint) {
+        setPhotoZoom(photoUnderPoint)
+        return
+      }
+    }
     if (slot?.kind === 'cover') step(1)
     else if (slot?.kind === 'page') openEditor(slot.index)
   }
@@ -855,6 +899,13 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
               <button className="btn" onClick={() => setAsk({ type: 'blanks' })}>
                 Добавить страницы
               </button>
+              <button
+                className="btn"
+                title="Вставить пустые страницы после открытого разворота"
+                onClick={() => setAsk({ type: 'insertBlanks' })}
+              >
+                Вставить
+              </button>
               <label className="btn btn-primary">
                 На страницу
                 <input
@@ -947,6 +998,7 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
                       book={book}
                       thumbs={!full(i, 'front')}
                       bare={i < from || i > to}
+                      onPhotoClick={openPhotoZoom}
                     />
                     <Face
                       slot={slots[i * 2 + 1]}
@@ -954,6 +1006,7 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
                       book={book}
                       thumbs={!full(i, 'back')}
                       bare={i < from || i > to}
+                      onPhotoClick={openPhotoZoom}
                     />
                     {marks
                       .filter((m) => m.leaf === i)
@@ -993,7 +1046,11 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
           </div>
 
           {pages.length > 0 && (
-            <p className="stage-hint">Коснитесь страницы, чтобы рассмотреть её целиком</p>
+            <p className="stage-hint">
+              {EDITOR
+                ? 'Коснитесь страницы, чтобы открыть правку'
+                : 'Коснитесь страницы или фотографии, чтобы рассмотреть её крупно'}
+            </p>
           )}
 
           {pages.length > 0 && (
@@ -1057,6 +1114,8 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
         />
       )}
 
+      {photoZoom && <PhotoZoom item={photoZoom} onClose={() => setPhotoZoom(null)} />}
+
       {editing !== null && pages[editing] && (
         <PageEditor
           page={pages[editing]}
@@ -1087,6 +1146,21 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
         />
       )}
 
+      {ask?.type === 'insertBlanks' && (
+        <NumberAsk
+          title="Вставить страницы после разворота"
+          hint={`Новые пустые страницы формата ${book.widthMm}×${book.heightMm} мм появятся после открытого разворота. Чётное количество сохранит прежние пары страниц.`}
+          presets={[2, 4, 8]}
+          initial={2}
+          submitLabel="Вставить"
+          onCancel={() => setAsk(null)}
+          onSubmit={(n) => {
+            setAsk(null)
+            insertBlanksAfterSpread(n)
+          }}
+        />
+      )}
+
       {ask?.type === 'deletePage' && (
         <Confirm
           title={`Удалить страницу ${selected + 1}?`}
@@ -1108,7 +1182,7 @@ function labelLength(text, size = 10) {
   return labelCtx.measureText(text || '').width + (text || '').length * size * 0.02
 }
 
-function Face({ slot, side, book, thumbs = false, bare = false }) {
+function Face({ slot, side, book, thumbs = false, bare = false, onPhotoClick }) {
   const kind = slot?.kind ?? 'empty'
   const isCover = kind === 'cover' || kind === 'backcover'
   return (
@@ -1123,6 +1197,7 @@ function Face({ slot, side, book, thumbs = false, bare = false }) {
           number={slot.number}
           side={side === 'front' ? 'right' : 'left'}
           thumbs={thumbs}
+          onPhotoClick={onPhotoClick}
           /* лист стопки может быть повёрнут от зрителя, и «ленивая» загрузка
              отложила бы его до поворота — то есть ровно до того мгновения,
              когда картинка и нужна */
