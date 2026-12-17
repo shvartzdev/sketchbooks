@@ -19,12 +19,16 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 const STIFFNESS = 130
 const DAMPING = 23
 const VELOCITY_PROJECTION = 0.16 // сколько листов вперёд добавляет скорость броска
-const MAX_FLICK = 25
+export const MAX_GESTURE_TURNS = 2
 const EDGE_RUBBER = 0.32
 const SETTLE_POS = 0.002
 const SETTLE_VEL = 0.03
 const SHUTTLE_START = 0.28 // доля половины сцены, после которой включается непрерывная прокрутка
 const SHUTTLE_MAX_RATE = 13 // листов в секунду на краю сцены
+
+export function limitGesturePosition(position, startIndex) {
+  return Math.max(startIndex - MAX_GESTURE_TURNS, Math.min(startIndex + MAX_GESTURE_TURNS, position))
+}
 
 export function useFlipper({ count, strideRef, onFrame }) {
   const pos = useRef(0)
@@ -127,7 +131,14 @@ export function useFlipper({ count, strideRef, onFrame }) {
         g.drift += -Math.sign(dx) * Math.pow(k, 1.7) * SHUTTLE_MAX_RATE * dt
       }
 
-      const next = clampDrag(g.startPos - dx / g.stride + g.drift)
+      const raw = g.startPos - dx / g.stride + g.drift
+      const limited = limitGesturePosition(raw, g.startIndex)
+      if (limited !== raw) {
+        g.startPos = limited
+        g.startX = g.x
+        g.drift = 0
+      }
+      const next = clampDrag(limited)
       vel.current = vel.current * 0.72 + ((next - pos.current) / dt) * 0.28
       pos.current = next
       emit()
@@ -149,6 +160,7 @@ export function useFlipper({ count, strideRef, onFrame }) {
         startY: e.clientY,
         x: e.clientX,
         startPos: pos.current,
+        startIndex: Math.min(maxPosRef.current, Math.max(0, Math.round(pos.current))),
         stride: strideRef.current || 1,
         span: rect.width,
         drift: 0,
@@ -202,9 +214,9 @@ export function useFlipper({ count, strideRef, onFrame }) {
       if (!g.moved) return
       dragEndedAt.current = performance.now()
       const projected = pos.current + vel.current * VELOCITY_PROJECTION
-      const wanted = Math.round(projected)
-      const base = Math.round(pos.current)
-      goTo(Math.max(base - MAX_FLICK, Math.min(base + MAX_FLICK, wanted)))
+      // Скорость выбирает цель, но не должна протолкнуть пружину за предел жеста.
+      vel.current = 0
+      goTo(limitGesturePosition(Math.round(projected), g.startIndex))
     },
     [goTo],
   )

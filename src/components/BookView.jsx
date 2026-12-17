@@ -4,7 +4,7 @@ import { prepareScans } from '../lib/images.js'
 import { deriveCropH } from '../lib/crop.js'
 import { askPermission, folderState, getFolder, syncBook } from '../lib/folder.js'
 import { bookToPdf } from '../lib/pdf.js'
-import { useFlipper } from '../lib/flip.js'
+import { MAX_GESTURE_TURNS, useFlipper } from '../lib/flip.js'
 import { loadBook } from '../lib/library.js'
 import { prefetch, stopPrefetch } from '../lib/prefetch.js'
 import { hiddenPageIndexes, sectionsFor, visibleSlots } from '../lib/sections.js'
@@ -373,6 +373,7 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
 
   /* ---------- клавиатура ---------- */
 
+  const keySteps = useRef(new Map())
   useEffect(() => {
     const onKey = (e) => {
       if (e.target.matches?.('input, textarea')) return
@@ -381,18 +382,27 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
       if (e.key === 'Escape') {
         if (overview) setOverview(false)
         else onBack()
-      } else if (e.key === 'ArrowRight' || e.key === 'PageDown') {
-        step(1)
-      } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
-        step(-1)
+      } else if (['ArrowRight', 'PageDown', 'ArrowLeft', 'PageUp'].includes(e.key)) {
+        const count = e.repeat ? keySteps.current.get(e.key) || 0 : 0
+        if (count >= MAX_GESTURE_TURNS) return
+        keySteps.current.set(e.key, count + 1)
+        step(e.key === 'ArrowRight' || e.key === 'PageDown' ? 1 : -1)
       } else if (e.key === 'Home') {
         goTo(0)
       } else if (e.key === 'End') {
         goTo(maxTurn)
       }
     }
+    const onKeyUp = (e) => keySteps.current.delete(e.key)
+    const onBlur = () => keySteps.current.clear()
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    window.addEventListener('keyup', onKeyUp)
+    window.addEventListener('blur', onBlur)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('keyup', onKeyUp)
+      window.removeEventListener('blur', onBlur)
+    }
   }, [ask, editing, goTo, maxTurn, onBack, overview, photoZoom, step, zoom])
 
   // сообщение само уходит: это уведомление, а не диалог
