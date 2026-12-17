@@ -3,7 +3,8 @@ import { blobUrl } from '../lib/images.js'
 import { clampCrop, fitCrop, getCrop, imageAspect, zoomCrop } from '../lib/crop.js'
 import { angleTo, normalizeAngle, toLocalDelta, toPageDelta } from '../lib/geometry.js'
 import ItemView from './ItemView.jsx'
-import { TextBlock } from './PageContent.jsx'
+import { isPageBackgroundImage, TextBlock } from './PageContent.jsx'
+import PhotoZoom from './PhotoZoom.jsx'
 import { uid } from '../lib/db.js'
 
 /*
@@ -43,9 +44,11 @@ export default function PageEditor({
   const [selected, setSelected] = useState(null)
   const [cropping, setCropping] = useState(null) // id картинки в режиме кадрирования
   const [editing, setEditing] = useState(null) // id подписи, которую сейчас набирают
+  const [photoZoom, setPhotoZoom] = useState(null)
   const [pageBox, setPageBox] = useState({ w: 0, h: 0 }) // размер страницы на экране
   const pageRef = useRef(null)
   const gesture = useRef(null)
+  const photoClickTimer = useRef(null)
   const itemsRef = useRef(items)
   const natural = useRef(new Map()) // пропорции исходников, если их нет в данных
   const lastSent = useRef(null) // что мы сами только что отдали наверх
@@ -65,6 +68,8 @@ export default function PageEditor({
     setSelected(next.length ? next[next.length - 1].id : null)
     setCropping(null)
   }, [page.id, page.items])
+
+  useEffect(() => () => window.clearTimeout(photoClickTimer.current), [])
 
   // Кегль подписи задан долей высоты страницы, поэтому нужен её размер на экране.
   useEffect(() => {
@@ -114,6 +119,8 @@ export default function PageEditor({
 
   const onPointerDown = (e, id, corner) => {
     e.stopPropagation()
+    window.clearTimeout(photoClickTimer.current)
+    photoClickTimer.current = null
     const item = itemsRef.current.find((i) => i.id === id)
     if (!item) return
     setSelected(id)
@@ -143,6 +150,8 @@ export default function PageEditor({
       ratio: item.w / item.h,
       // подпись и кадрирование тянутся свободно, картинка — с сохранением пропорций
       free: cropping === id || isText(item),
+      zoomOnClick:
+        !corner && !isText(item) && !isPageBackgroundImage(item) && cropping !== id,
       moved: false,
     }
     try {
@@ -234,6 +243,13 @@ export default function PageEditor({
     if (!g) return
     gesture.current = null
     if (g.moved) save(itemsRef.current)
+    else if (g.zoomOnClick) {
+      photoClickTimer.current = window.setTimeout(() => {
+        const photo = itemsRef.current.find((item) => item.id === g.id)
+        if (photo) setPhotoZoom(photo)
+        photoClickTimer.current = null
+      }, 240)
+    }
   }
 
   /* ---------- операции ---------- */
@@ -322,6 +338,7 @@ export default function PageEditor({
   useEffect(() => {
     const onKey = (e) => {
       if (e.target.matches?.('input, textarea')) return
+      if (photoZoom) return
       if (e.key === 'Escape') {
         if (editing) setEditing(null)
         else if (cropping) setCropping(null)
@@ -332,7 +349,7 @@ export default function PageEditor({
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  }, [cropping, editing, onClose, onMove, removeSelected])
+  }, [cropping, editing, onClose, onMove, photoZoom, removeSelected])
 
   // колесо масштабирует кадр — только когда кадрируем, иначе это просто скролл
   const onWheel = (e) => {
@@ -342,7 +359,13 @@ export default function PageEditor({
   }
 
   return (
-    <div className="editor" onPointerDown={onClose}>
+    <div
+      className="editor"
+      onPointerDown={(e) => {
+        if (e.target.closest?.('.photo-zoom')) return
+        onClose()
+      }}
+    >
       <div className="editor-inner" onPointerDown={(e) => e.stopPropagation()}>
         <div
           className={'editor-page' + (cropping ? ' editor-page-crop' : '')}
@@ -377,11 +400,12 @@ export default function PageEditor({
                 transform: it.rot ? `rotate(${it.rot}deg)` : undefined,
               }}
               onPointerDown={(e) => onPointerDown(e, it.id, null)}
-              onDoubleClick={() =>
-                isText(it)
-                  ? setEditing(it.id)
-                  : setCropping(cropping === it.id ? null : it.id)
-              }
+              onDoubleClick={() => {
+                window.clearTimeout(photoClickTimer.current)
+                photoClickTimer.current = null
+                if (isText(it)) setEditing(it.id)
+                else setCropping(cropping === it.id ? null : it.id)
+              }}
             >
               {/* обрезка живёт во внутреннем слое: иначе overflow рамки
                   срезал бы ручки, которые торчат наружу */}
@@ -591,6 +615,7 @@ export default function PageEditor({
           </div>
         )}
       </div>
+      {photoZoom && <PhotoZoom item={photoZoom} onClose={() => setPhotoZoom(null)} />}
     </div>
   )
 }

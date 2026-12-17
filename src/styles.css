@@ -1388,7 +1388,7 @@ input[type="number"],
   gap: 10px;
 }
 .photo-zoom {
-  z-index: 50;
+  z-index: 70;
 }
 .photo-zoom-img {
   display: block;
