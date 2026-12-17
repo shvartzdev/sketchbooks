@@ -1,7 +1,7 @@
 import { memo, useEffect, useRef } from 'react'
 import PageContent from './PageContent.jsx'
 
-function PageRail({ pages, active, selected, aspect = 1, onPick, onDelete }) {
+function PageRail({ pages, hidden, active, selected, aspect = 1, onPick, onDelete }) {
   const railRef = useRef(null)
   const activeRef = useRef(null)
   const first = active[0]
@@ -18,6 +18,7 @@ function PageRail({ pages, active, selected, aspect = 1, onPick, onDelete }) {
     <footer className="rail-bar" data-no-drag onClick={(e) => e.stopPropagation()}>
       <div className="rail" ref={railRef}>
         {pages.map((page, i) => {
+          if (hidden.has(i)) return null
           const onSpread = active.includes(i)
           return (
             <button

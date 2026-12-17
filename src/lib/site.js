@@ -1,4 +1,5 @@
 import { dataUrl } from './mode.js'
+import { bookmarksFromManifest } from './sections.js'
 
 /*
  * Чтение витрины: index.json со сводкой полки и book.json на каждую книжку.
@@ -94,9 +95,7 @@ export function siteBook(slug) {
       }),
     }))
     // закладки в файле держатся за номер страницы — здесь снова за её id
-    book.bookmarks = (manifest.bookmarks || [])
-      .filter((b) => pages[b.page])
-      .map((b) => ({ id: b.id, title: b.title, color: b.color, pageId: pages[b.page].id }))
+    book.bookmarks = bookmarksFromManifest(manifest.bookmarks || [], pages)
     return { book, pages }
   })()
   cache.set(slug, promise)

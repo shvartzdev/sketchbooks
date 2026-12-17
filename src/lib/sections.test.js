@@ -1,0 +1,64 @@
+import { deepStrictEqual, strictEqual } from 'node:assert'
+import { test } from 'node:test'
+import { bookmarksFromManifest, bookmarksToManifest, hiddenPageIndexes, sectionsFor, visibleSlots } from './sections.js'
+
+const pages = Array.from({ length: 7 }, (_, index) => ({ id: String(index) }))
+const bookmarks = [
+  { id: 'later', pageId: '4', hidden: false },
+  { id: 'earlier', pageId: '1', hidden: true },
+]
+
+test('sections use page order and hide up to the next bookmark', () => {
+  const sections = sectionsFor(bookmarks, pages)
+  deepStrictEqual(sections.map(({ start, end }) => [start, end]), [[1, 3], [4, 6]])
+  deepStrictEqual([...hiddenPageIndexes(sections)], [1, 2, 3])
+})
+
+test('moving a bookmark updates both neighboring ranges and hidden pages', () => {
+  const sections = sectionsFor([
+    { id: 'first', pageId: '0' },
+    { id: 'moved', pageId: '3', hidden: true },
+    { id: 'last', pageId: '5' },
+  ], pages)
+  deepStrictEqual(sections.map(({ start, end }) => [start, end]), [[0, 2], [3, 4], [5, 6]])
+  deepStrictEqual([...hiddenPageIndexes(sections)], [3, 4])
+})
+
+test('missing and duplicate bookmark positions do not hide other sections', () => {
+  const sections = sectionsFor([
+    { id: 'missing', pageId: 'missing', hidden: true },
+    { id: 'empty', pageId: '1', hidden: true },
+    { id: 'active', pageId: '1', hidden: false },
+  ], pages)
+  deepStrictEqual(sections.map(({ start, end }) => [start, end]), [[1, 0], [1, 6]])
+  strictEqual(hiddenPageIndexes(sections).size, 0)
+})
+
+test('hidden pages leave the other side of a spread in place', () => {
+  const slots = visibleSlots(pages, new Set([1, 2, 3]))
+  deepStrictEqual(slots.map((slot) => slot.kind), [
+    'cover', 'endpaper', 'page', 'blank', 'page', 'page', 'page', 'backcover',
+  ])
+  deepStrictEqual(slots.filter((slot) => slot.kind === 'page').map((slot) => slot.index), [0, 4, 5, 6])
+})
+
+test('all pages can be hidden without exposing their content', () => {
+  const slots = visibleSlots(pages, new Set(pages.map((_, index) => index)))
+  deepStrictEqual(slots.map((slot) => slot.kind), ['cover', 'backcover'])
+})
+
+test('hidden state survives export and import with new page IDs', () => {
+  const manifest = bookmarksToManifest(bookmarks, pages)
+  const importedPages = pages.map((page) => ({ id: `new-${page.id}` }))
+  const imported = bookmarksFromManifest(manifest, importedPages)
+  deepStrictEqual(imported.map(({ pageId, hidden }) => [pageId, !!hidden]), [
+    ['new-4', false], ['new-1', true],
+  ])
+})
+
+test('without hidden sections the original spreads remain unchanged', () => {
+  const slots = visibleSlots(pages.slice(0, 3), new Set())
+  deepStrictEqual(slots.map((slot) => slot.kind), [
+    'cover', 'endpaper', 'page', 'page', 'page', 'blank', 'endpaper', 'backcover',
+  ])
+})

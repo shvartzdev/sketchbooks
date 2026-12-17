@@ -2,6 +2,7 @@ import { getBook, listPages } from './db.js'
 import { getCrop } from './crop.js'
 import { rad } from './geometry.js'
 import { slugify } from './exchange.js'
+import { hiddenPageIndexes, sectionsFor } from './sections.js'
 
 /*
  * Вся книжка одним PDF: страница файла = страница скетчбука, в тех же
@@ -120,9 +121,11 @@ function drawText(ctx, item, W, H) {
 
 export async function bookToPdf(bookId, { onProgress, withCover = true, source } = {}) {
   const { jsPDF } = await import('jspdf')
-  const [book, pages] = source
+  const [book, allPages] = source
     ? [source.book, source.pages]
     : await Promise.all([getBook(bookId), listPages(bookId)])
+  const hidden = hiddenPageIndexes(sectionsFor(book.bookmarks || [], allPages))
+  const pages = allPages.filter((_, index) => !hidden.has(index))
   if (!pages.length) throw new Error('В скетчбуке нет страниц')
 
   const format = [book.widthMm, book.heightMm]

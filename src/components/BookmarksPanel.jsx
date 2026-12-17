@@ -1,8 +1,55 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { uid } from '../lib/db.js'
+import { sectionsFor } from '../lib/sections.js'
 
 // Цвета стикеров: приглушённые, как у бумажных закладок, и различимые рядом.
 export const BOOKMARK_COLORS = ['#e8b84a', '#e07a5f', '#86b59c', '#6f9ec8', '#b99ad6']
+
+function BookmarkStart({ bookmark, pages, onChange }) {
+  const [number, setNumber] = useState(String(bookmark.start + 1))
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    setNumber(String(bookmark.start + 1))
+  }, [bookmark.start])
+
+  const submit = async (e) => {
+    e.preventDefault()
+    setSaving(true)
+    try {
+      await onChange(pages[Number(number) - 1].id)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <form className="bookmark-start" onSubmit={submit}>
+      <label>
+        Начало:
+        <input
+          type="number"
+          min="1"
+          max={pages.length}
+          step="1"
+          required
+          disabled={saving}
+          value={number}
+          aria-label={`Начальная страница раздела ${bookmark.title}`}
+          onChange={(e) => setNumber(e.target.value)}
+        />
+      </label>
+      <button
+        type="submit"
+        className="link-btn small"
+        aria-label={`Изменить начало раздела ${bookmark.title}`}
+        disabled={saving}
+      >
+        {saving ? 'Сохраняем…' : 'ОК'}
+      </button>
+    </form>
+  )
+}
 
 /*
  * Закладки книжки — список рядом с разворотом. Здесь их заводят на текущую
@@ -34,7 +81,6 @@ export default function BookmarksPanel({ bookmarks, pages, current, onChange, on
     fresh.current = null
   })
 
-  const pageNo = (pageId) => pages.findIndex((p) => p.id === pageId) + 1
   const update = (id, patch) => onChange(bookmarks.map((b) => (b.id === id ? { ...b, ...patch } : b)))
 
   const add = () => {
@@ -53,7 +99,7 @@ export default function BookmarksPanel({ bookmarks, pages, current, onChange, on
     ])
   }
 
-  const sorted = [...bookmarks].sort((a, b) => pageNo(a.pageId) - pageNo(b.pageId))
+  const sorted = sectionsFor(bookmarks, pages)
 
   return (
     <div className="bookmarks-panel" ref={ref}>
@@ -82,8 +128,27 @@ export default function BookmarksPanel({ bookmarks, pages, current, onChange, on
                   onBlur={(e) => !e.target.value.trim() && update(b.id, { title: 'Раздел' })}
                   onKeyDown={(e) => e.key === 'Enter' && e.target.blur()}
                 />
-                <button className="link-btn small" onClick={() => onGo(b.pageId)} title="Открыть страницу">
-                  стр. {pageNo(b.pageId)}
+                <button
+                  className="link-btn small bookmark-range"
+                  onClick={() => onGo(b.pageId)}
+                  disabled={b.hidden || b.end < b.start}
+                  title={b.hidden ? 'Раздел скрыт' : 'Открыть страницу'}
+                >
+                  {b.end < b.start ? 'нет страниц' : `стр. ${b.start + 1}–${b.end + 1}`}
+                </button>
+                <button
+                  type="button"
+                  className="bookmark-visibility"
+                  aria-label={b.hidden ? `Показать раздел ${b.title}` : `Скрыть раздел ${b.title}`}
+                  aria-pressed={!!b.hidden}
+                  title={b.hidden ? 'Показать раздел' : 'Скрыть раздел'}
+                  onClick={() => update(b.id, { hidden: !b.hidden })}
+                >
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+                    <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z" />
+                    <circle cx="12" cy="12" r="3" />
+                    {b.hidden && <path d="M4 4 20 20" />}
+                  </svg>
                 </button>
                 <button
                   className="link-btn small danger"
@@ -112,6 +177,11 @@ export default function BookmarksPanel({ bookmarks, pages, current, onChange, on
                     перенести на стр. {current + 1}
                   </button>
                 )}
+                <BookmarkStart
+                  bookmark={b}
+                  pages={pages}
+                  onChange={(pageId) => update(b.id, { pageId })}
+                />
               </div>
             </li>
           ))}
