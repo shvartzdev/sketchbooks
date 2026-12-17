@@ -750,7 +750,7 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
     if (wasDragged() || !pages.length) return
     const rect = stageRef.current.getBoundingClientRect()
     const slot = e.clientX < rect.left + rect.width / 2 ? leftSlot : rightSlot
-    if (!EDITOR && slot?.kind === 'page') {
+    if (slot?.kind === 'page') {
       const page = pages[slot.index]
       const stagePhotos = [...stageRef.current.querySelectorAll('[data-photo-id]')]
       const photoUnderPoint = page?.items?.slice().reverse().find((item) => {
@@ -998,7 +998,7 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
                       book={book}
                       thumbs={!full(i, 'front')}
                       bare={i < from || i > to}
-                      onPhotoClick={!EDITOR ? openPhotoZoom : undefined}
+                      onPhotoClick={openPhotoZoom}
                     />
                     <Face
                       slot={slots[i * 2 + 1]}
@@ -1006,7 +1006,7 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
                       book={book}
                       thumbs={!full(i, 'back')}
                       bare={i < from || i > to}
-                      onPhotoClick={!EDITOR ? openPhotoZoom : undefined}
+                      onPhotoClick={openPhotoZoom}
                     />
                     {marks
                       .filter((m) => m.leaf === i)
