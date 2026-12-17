@@ -122,15 +122,12 @@ export async function listPages(bookId) {
   return all.sort((a, b) => a.order - b.order)
 }
 
-export async function addPages(bookId, items) {
-  const existing = await listPages(bookId)
-  let order = existing.length ? existing[existing.length - 1].order + 1 : 0
-  // Страница — это холст: необязательная подложка (старые сканы во всю страницу)
-  // плюс список размещённых изображений, каждое со своими долями от размера страницы.
-  const created = items.map((item) => ({
+// Страница — это холст: необязательная подложка плюс список размещённых изображений.
+function makePages(bookId, items, startOrder) {
+  return items.map((item, i) => ({
     id: uid(),
     bookId,
-    order: order++,
+    order: startOrder + i,
     blob: item.blob ?? null,
     thumb: item.thumb ?? null,
     w: item.w ?? null,
@@ -139,10 +136,48 @@ export async function addPages(bookId, items) {
     note: '',
     createdAt: Date.now(),
   }))
+}
+
+export async function addPages(bookId, items) {
+  const existing = await listPages(bookId)
+  const startOrder = existing.length ? existing[existing.length - 1].order + 1 : 0
+  const created = makePages(bookId, items, startOrder)
   await tx('pages', 'readwrite', (s) => {
     created.forEach((p) => s.put(p))
   })
   await updateBook(bookId, {})
+  return created
+}
+
+export async function insertPages(bookId, index, items) {
+  const db = await openDB()
+  const requestedIndex = Number.isFinite(index) ? Math.floor(index) : 0
+  let created = []
+
+  await new Promise((resolve, reject) => {
+    const t = db.transaction(['pages', 'books'], 'readwrite')
+    const pages = t.objectStore('pages')
+    const req = pages.index('bookId').getAll(bookId)
+
+    req.onsuccess = () => {
+      const existing = req.result.sort((a, b) => a.order - b.order)
+      const at = Math.max(0, Math.min(existing.length, requestedIndex))
+      created = makePages(bookId, items, at)
+      const ordered = [...existing.slice(0, at), ...created, ...existing.slice(at)]
+      ordered.forEach((page, order) => pages.put({ ...page, order }))
+
+      const books = t.objectStore('books')
+      const bookReq = books.get(bookId)
+      bookReq.onsuccess = () => {
+        if (bookReq.result) books.put({ ...bookReq.result, updatedAt: Date.now() })
+      }
+    }
+
+    t.oncomplete = resolve
+    t.onerror = () => reject(t.error)
+    t.onabort = () => reject(t.error)
+  })
+
   return created
 }
 

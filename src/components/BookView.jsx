@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { addPages, deletePage, getBook, listPages, updateBook, updatePage, uid } from '../lib/db.js'
+import { addPages, deletePage, getBook, insertPages, listPages, updateBook, updatePage, uid } from '../lib/db.js'
 import { prepareScans } from '../lib/images.js'
 import { deriveCropH } from '../lib/crop.js'
 import { askPermission, folderState, getFolder, syncBook } from '../lib/folder.js'
@@ -403,6 +403,26 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
       setPendingPage(fresh.length - n)
     },
     [bookId, reload],
+  )
+
+  const insertBlanksAfterSpread = useCallback(
+    async (count) => {
+      const n = Math.max(1, Math.min(500, Math.round(count) || 0))
+      const lastPage = activePages.length
+        ? Math.max(...activePages)
+        : index === 0
+          ? -1
+          : pages.length - 1
+      const at = lastPage + 1
+      await insertPages(
+        bookId,
+        at,
+        Array.from({ length: n }, () => ({ items: [] })),
+      )
+      await reload()
+      setPendingPage(at)
+    },
+    [activePages, bookId, index, pages.length, reload],
   )
 
   // доли страницы под картинку: вписываем целиком, пропорции сохраняем
@@ -855,6 +875,13 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
               <button className="btn" onClick={() => setAsk({ type: 'blanks' })}>
                 Добавить страницы
               </button>
+              <button
+                className="btn"
+                title="Вставить пустые страницы после открытого разворота"
+                onClick={() => setAsk({ type: 'insertBlanks' })}
+              >
+                Вставить
+              </button>
               <label className="btn btn-primary">
                 На страницу
                 <input
@@ -1083,6 +1110,21 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
           onSubmit={(n) => {
             setAsk(null)
             addBlanks(n)
+          }}
+        />
+      )}
+
+      {ask?.type === 'insertBlanks' && (
+        <NumberAsk
+          title="Вставить страницы после разворота"
+          hint={`Новые пустые страницы формата ${book.widthMm}×${book.heightMm} мм появятся после открытого разворота. Чётное количество сохранит прежние пары страниц.`}
+          presets={[2, 4, 8]}
+          initial={2}
+          submitLabel="Вставить"
+          onCancel={() => setAsk(null)}
+          onSubmit={(n) => {
+            setAsk(null)
+            insertBlanksAfterSpread(n)
           }}
         />
       )}
