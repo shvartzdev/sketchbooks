@@ -9,7 +9,6 @@ import { loadBook } from '../lib/library.js'
 import { prefetch, stopPrefetch } from '../lib/prefetch.js'
 import { hiddenPageIndexes, sectionsFor, visibleSlots } from '../lib/sections.js'
 import { EDITOR } from '../lib/mode.js'
-import Overview from './Overview.jsx'
 import PageRail from './PageRail.jsx'
 import PageContent, { isPageBackgroundImage } from './PageContent.jsx'
 import BookCover from './BookCover.jsx'
@@ -50,7 +49,6 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
   const [book, setBook] = useState(null)
   const [pages, setPages] = useState([])
   const [loading, setLoading] = useState(true)
-  const [overview, setOverview] = useState(false)
   const [importing, setImporting] = useState(null)
   const [dropping, setDropping] = useState(false)
   const [selected, setSelected] = useState(0)
@@ -59,18 +57,41 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
   const [zoom, setZoom] = useState(null) // страница, открытая крупно (витрина)
   const [photoZoom, setPhotoZoom] = useState(null)
   const [marksOpen, setMarksOpen] = useState(false) // панель закладок
+  const [addMenuOpen, setAddMenuOpen] = useState(false)
   const [preload, setPreload] = useState(null) // { done, total } — довозим книжку
   const [renaming, setRenaming] = useState(false)
   const [notice, setNotice] = useState(null) // что не удалось прочитать
   const [sync, setSync] = useState({ state: 'none' }) // как дела с папкой на диске
 
   const stageRef = useRef(null)
+  const addMenuRef = useRef(null)
+  const pageFileRef = useRef(null)
+  const spreadFileRef = useRef(null)
   const spreadRef = useRef(null)
   const leftBlockRef = useRef(null)
   const rightBlockRef = useRef(null)
   const leafEls = useRef(new Map())
   const strideRef = useRef(1)
   const [box, setBox] = useState({ w: 0, h: 0 })
+
+  useEffect(() => {
+    if (!addMenuOpen) return
+    const closeOnOutside = (event) => {
+      if (!addMenuRef.current?.contains(event.target)) setAddMenuOpen(false)
+    }
+    const closeOnEscape = (event) => {
+      if (event.key === 'Escape') {
+        event.stopPropagation()
+        setAddMenuOpen(false)
+      }
+    }
+    document.addEventListener('pointerdown', closeOnOutside)
+    document.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutside)
+      document.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [addMenuOpen])
 
   // Книжка целиком: обложка и форзац спереди, страницы, форзац и задняя
   // обложка сзади. Если страниц нечётное число, последний лист остаётся
@@ -206,14 +227,6 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
     [goToPage],
   )
   const askDeletePage = useCallback(() => setAsk({ type: 'deletePage' }), [])
-  const pickFromOverview = useCallback(
-    (p) => {
-      setSelected(p)
-      goToPage(p)
-      setOverview(false)
-    },
-    [goToPage],
-  )
 
   // что сейчас на развороте
   const leftSlot = slots[index * 2 - 1]
@@ -358,18 +371,18 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
     const ro = new ResizeObserver(measure)
     ro.observe(stage)
     return () => ro.disconnect()
-  }, [book, overview])
+  }, [book])
 
   useLayoutEffect(() => {
     layout(posRef.current)
-  }, [layout, posRef, index, pages, box, overview])
+  }, [layout, posRef, index, pages, box])
 
   useEffect(() => {
     const stage = stageRef.current
     if (!stage) return
     stage.addEventListener('wheel', onWheel, { passive: false })
     return () => stage.removeEventListener('wheel', onWheel)
-  }, [onWheel, overview, pages.length])
+  }, [onWheel, pages.length])
 
   /* ---------- клавиатура ---------- */
 
@@ -380,8 +393,7 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
       if (editing !== null || ask || zoom !== null || photoZoom !== null)
         return // модалки разбираются с клавишами сами
       if (e.key === 'Escape') {
-        if (overview) setOverview(false)
-        else onBack()
+        onBack()
       } else if (['ArrowRight', 'PageDown', 'ArrowLeft', 'PageUp'].includes(e.key)) {
         const count = e.repeat ? keySteps.current.get(e.key) || 0 : 0
         if (count >= MAX_GESTURE_TURNS) return
@@ -403,7 +415,7 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
       window.removeEventListener('keyup', onKeyUp)
       window.removeEventListener('blur', onBlur)
     }
-  }, [ask, editing, goTo, maxTurn, onBack, overview, photoZoom, step, zoom])
+  }, [ask, editing, goTo, maxTurn, onBack, photoZoom, step, zoom])
 
   // сообщение само уходит: это уведомление, а не диалог
   useEffect(() => {
@@ -917,34 +929,100 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
               / {pages.length}
             </span>
           )}
-          {EDITOR && (
-            <button
-              className={'btn' + (marksOpen ? ' btn-on' : '')}
-              data-bookmarks-toggle
-              onClick={() => setMarksOpen((v) => !v)}
-              disabled={!pages.length}
-            >
-              Закладки{sections.length ? ` · ${sections.length}` : ''}
-            </button>
-          )}
-          <button className="btn" onClick={() => setOverview((v) => !v)} disabled={!pages.length}>
-            {overview ? 'Листать' : 'Все страницы'}
-          </button>
-          {EDITOR && (
-            <>
-              <button className="btn" onClick={() => setAsk({ type: 'blanks' })}>
-                Добавить страницы
-              </button>
-              <button
-                className="btn"
-                title="Вставить пустые страницы после открытого разворота"
-                onClick={() => setAsk({ type: 'insertBlanks' })}
-              >
-                Вставить
-              </button>
-              <label className="btn btn-primary">
-                На страницу
+          <div className="book-toolbar">
+            <div className="toolbar-group">
+              {EDITOR && (
+                <button
+                  className={'tool-button' + (marksOpen ? ' is-active' : '')}
+                  data-bookmarks-toggle
+                  aria-pressed={marksOpen}
+                  onClick={() => setMarksOpen((v) => !v)}
+                  disabled={!pages.length}
+                >
+                  <ToolIcon name="bookmark" />
+                  <span>Закладки{sections.length ? ` · ${sections.length}` : ''}</span>
+                </button>
+              )}
+            </div>
+
+            {EDITOR && (
+              <>
+                <span className="toolbar-divider" aria-hidden="true" />
+                <div className="add-menu" ref={addMenuRef}>
+                  <button
+                    type="button"
+                    className="tool-button tool-button-primary"
+                    aria-haspopup="dialog"
+                    aria-expanded={addMenuOpen}
+                    aria-controls="book-add-popover"
+                    onClick={() => setAddMenuOpen((v) => !v)}
+                  >
+                    <ToolIcon name="plus" />
+                    <span>Добавить</span>
+                    <ToolIcon name="chevron" className="tool-icon tool-chevron" />
+                  </button>
+                  <div
+                    className="add-popover"
+                    id="book-add-popover"
+                    role="dialog"
+                    aria-label="Добавить в скетчбук"
+                    hidden={!addMenuOpen}
+                  >
+                    <div className="add-options">
+                      <button
+                        type="button"
+                        className="add-card"
+                        disabled={pages.length > 0 && !visiblePages.length}
+                        onClick={() => {
+                          setAddMenuOpen(false)
+                          pageFileRef.current?.click()
+                        }}
+                      >
+                        <span className="add-illustration"><AddIllustration kind="page" /></span>
+                        <span className="add-card-title">На страницу</span>
+                        <span className="add-card-caption">Добавить снимки</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="add-card"
+                        disabled={pages.length > 0 && !visiblePages.length}
+                        onClick={() => {
+                          setAddMenuOpen(false)
+                          spreadFileRef.current?.click()
+                        }}
+                      >
+                        <span className="add-illustration"><AddIllustration kind="spread" /></span>
+                        <span className="add-card-title">На разворот</span>
+                        <span className="add-card-caption">Одно изображение на две страницы</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="add-card"
+                        onClick={() => {
+                          setAddMenuOpen(false)
+                          setAsk({ type: 'blanks' })
+                        }}
+                      >
+                        <span className="add-illustration"><AddIllustration kind="stack" /></span>
+                        <span className="add-card-title">Пустые страницы</span>
+                        <span className="add-card-caption">Создать листы для заполнения</span>
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      className="add-insert"
+                      onClick={() => {
+                        setAddMenuOpen(false)
+                        setAsk({ type: 'insertBlanks' })
+                      }}
+                    >
+                      <ToolIcon name="insert" />
+                      <span>Вставить страницы после разворота</span>
+                    </button>
+                  </div>
+                </div>
                 <input
+                  ref={pageFileRef}
                   type="file"
                   accept="image/*,.heic,.heif"
                   multiple
@@ -955,10 +1033,8 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
                     e.target.value = ''
                   }}
                 />
-              </label>
-              <label className="btn" title="Снимок раскрытого скетчбука — ляжет на две страницы">
-                На разворот
                 <input
+                  ref={spreadFileRef}
                   type="file"
                   accept="image/*,.heic,.heif"
                   multiple
@@ -969,33 +1045,34 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
                     e.target.value = ''
                   }}
                 />
-              </label>
-            </>
-          )}
-          <button className="btn" onClick={savePdf} disabled={!visiblePages.length} title="Видимые страницы одним файлом">
-            PDF
-          </button>
-          {!EDITOR ? null : sync.state === 'prompt' ? (
-            <button className="btn" onClick={grantFolder} title={`Папка «${sync.name}»`}>
-              Разрешить запись
+              </>
+            )}
+
+            <span className="toolbar-divider" aria-hidden="true" />
+            <button className="tool-button" onClick={savePdf} disabled={!visiblePages.length} title="Видимые страницы одним файлом">
+              <ToolIcon name="pdf" />
+              <span>PDF</span>
             </button>
-          ) : sync.state !== 'none' ? (
-            <span className={'sync sync-' + sync.state} title={sync.message || sync.name}>
-              {sync.state === 'saving'
-                ? 'Сохраняем…'
-                : sync.state === 'saved'
-                  ? `Сохранено в ${sync.name}`
-                  : 'Ошибка записи'}
-            </span>
-          ) : null}
+            {!EDITOR ? null : sync.state === 'prompt' ? (
+              <button className="tool-button" onClick={grantFolder} title={`Папка «${sync.name}»`}>
+                <ToolIcon name="folder" />
+                <span>Разрешить запись</span>
+              </button>
+            ) : sync.state !== 'none' ? (
+              <span className={'sync sync-' + sync.state} title={sync.message || sync.name}>
+                {sync.state === 'saved' && <ToolIcon name="check" />}
+                {sync.state === 'saving'
+                  ? 'Сохраняем…'
+                  : sync.state === 'saved'
+                    ? `Сохранено в ${sync.name}`
+                    : 'Ошибка записи'}
+              </span>
+            ) : null}
+          </div>
         </div>
       </header>
 
-      {overview ? (
-        <Overview pages={pages} hidden={hidden} current={selected} aspect={aspect} onPick={pickFromOverview} />
-      ) : (
-        <>
-          <div className="stage" ref={stageRef} onClick={onStageClick} {...handlers}>
+      <div className="stage" ref={stageRef} onClick={onStageClick} {...handlers}>
             {pages.length === 0 ? (
               <div className="empty stage-empty" data-no-drag>
                 <p>В скетчбуке пока нет страниц.</p>
@@ -1008,7 +1085,7 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
                     <button className="btn btn-primary" onClick={() => setAsk({ type: 'blanks' })}>
                       Добавить страницы
                     </button>
-                  </div>
+      </div>
                 )}
               </div>
             ) : !visiblePages.length ? (
@@ -1107,8 +1184,6 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
               onDelete={EDITOR ? askDeletePage : null}
             />
           )}
-        </>
-      )}
 
       {preload && (
         <div className="toast toast-progress">
@@ -1254,5 +1329,84 @@ function Face({ slot, side, book, thumbs = false, bare = false, onPhotoClick }) 
       <div className="face-gutter" />
       <div className="face-turn" />
     </div>
+  )
+}
+
+function ToolIcon({ name, className = 'tool-icon' }) {
+  const shapes = {
+    bookmark: <path d="M7 4.5h10v15l-5-3.2-5 3.2z" />,
+    grid: (
+      <>
+        <rect x="4" y="4" width="6.5" height="6.5" rx="1" />
+        <rect x="13.5" y="4" width="6.5" height="6.5" rx="1" />
+        <rect x="4" y="13.5" width="6.5" height="6.5" rx="1" />
+        <rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1" />
+      </>
+    ),
+    plus: (
+      <>
+        <path d="M12 5v14M5 12h14" />
+      </>
+    ),
+    chevron: <path d="m6 9 6 6 6-6" />,
+    insert: (
+      <>
+        <path d="M5 4.5h9l3 3v5M14 4.5v3h3" />
+        <path d="M5 4.5v15h7" />
+        <path d="M17 14v7M13.5 17.5h7" />
+      </>
+    ),
+    pdf: (
+      <>
+        <path d="M6 3.5h8l4 4v13H6z" />
+        <path d="M14 3.5v4h4M9 12h6M9 15h6" />
+      </>
+    ),
+    folder: (
+      <>
+        <path d="M3.5 7h7l2 2h8v10h-17z" />
+        <path d="M3.5 7V5h7l2 2" />
+      </>
+    ),
+    check: (
+      <>
+        <circle cx="12" cy="12" r="9" />
+        <path d="m8 12 2.5 2.5L16 9" />
+      </>
+    ),
+  }
+  return (
+    <svg className={className} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      {shapes[name]}
+    </svg>
+  )
+}
+
+function AddIllustration({ kind }) {
+  return (
+    <svg viewBox="0 0 64 52" aria-hidden="true" focusable="false">
+      {kind === 'page' ? (
+        <>
+          <path d="M18 4h23l7 7v36H18z" />
+          <path d="M41 4v8h7" />
+          <circle className="illustration-fill" cx="39" cy="20" r="3" />
+          <path className="illustration-fill" d="m23 40 9-11 5 6 4-4 7 9z" />
+          <path d="m23 40 9-11 5 6 4-4 7 9z" />
+        </>
+      ) : kind === 'spread' ? (
+        <>
+          <path d="M5 9c9-3 17-2 27 2 10-4 18-5 27-2v34c-9-3-17-2-27 2-10-4-18-5-27-2z" />
+          <path d="M32 11v34" />
+          <path d="m9 35 9-10 5 5 5-7 4 5m5 7 6-9 5 5 5-7 5 11" />
+          <circle className="illustration-fill" cx="24" cy="18" r="2.5" />
+          <circle className="illustration-fill" cx="49" cy="18" r="2.5" />
+        </>
+      ) : (
+        <>
+          <path d="M17 12h37v34H17z" />
+          <path d="M12 8h37v34M7 4h37v34" />
+        </>
+      )}
+    </svg>
   )
 }

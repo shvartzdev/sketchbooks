@@ -14,14 +14,14 @@ test('sections use page order and hide up to the next bookmark', () => {
   deepStrictEqual([...hiddenPageIndexes(sections)], [1, 2, 3])
 })
 
-test('moving a bookmark updates both neighboring ranges and hidden pages', () => {
+test('explicit ranges keep neighboring boundaries unchanged', () => {
   const sections = sectionsFor([
-    { id: 'first', pageId: '0' },
-    { id: 'moved', pageId: '3', hidden: true },
-    { id: 'last', pageId: '5' },
+    { id: 'first', pageId: '0', endPageId: '2' },
+    { id: 'moved', pageId: '4', endPageId: '4', hidden: true },
+    { id: 'last', pageId: '5', endPageId: '6' },
   ], pages)
-  deepStrictEqual(sections.map(({ start, end }) => [start, end]), [[0, 2], [3, 4], [5, 6]])
-  deepStrictEqual([...hiddenPageIndexes(sections)], [3, 4])
+  deepStrictEqual(sections.map(({ start, end }) => [start, end]), [[0, 2], [4, 4], [5, 6]])
+  deepStrictEqual([...hiddenPageIndexes(sections)], [4])
 })
 
 test('missing and duplicate bookmark positions do not hide other sections', () => {
@@ -51,9 +51,34 @@ test('hidden state survives export and import with new page IDs', () => {
   const manifest = bookmarksToManifest(bookmarks, pages)
   const importedPages = pages.map((page) => ({ id: `new-${page.id}` }))
   const imported = bookmarksFromManifest(manifest, importedPages)
-  deepStrictEqual(imported.map(({ pageId, hidden }) => [pageId, !!hidden]), [
-    ['new-4', false], ['new-1', true],
+  deepStrictEqual(imported.map(({ pageId, endPageId, hidden }) => [pageId, endPageId, !!hidden]), [
+    ['new-4', 'new-6', false], ['new-1', 'new-3', true],
   ])
+})
+
+test('manifest preserves gaps between explicit section ranges', () => {
+  const explicit = [
+    { id: 'first', pageId: '0', endPageId: '2' },
+    { id: 'second', pageId: '4', endPageId: '6' },
+  ]
+  const manifest = bookmarksToManifest(explicit, pages)
+  const importedPages = pages.map((page) => ({ id: `new-${page.id}` }))
+  const imported = bookmarksFromManifest(manifest, importedPages)
+  deepStrictEqual(
+    sectionsFor(imported, importedPages).map(({ start, end }) => [start, end]),
+    [[0, 2], [4, 6]],
+  )
+})
+
+test('legacy manifests derive section ends from the next bookmark', () => {
+  const imported = bookmarksFromManifest([
+    { id: 'first', title: 'First', page: 1 },
+    { id: 'second', title: 'Second', page: 4 },
+  ], pages)
+  deepStrictEqual(
+    sectionsFor(imported, pages).map(({ start, end }) => [start, end]),
+    [[1, 3], [4, 6]],
+  )
 })
 
 test('without hidden sections the original spreads remain unchanged', () => {
