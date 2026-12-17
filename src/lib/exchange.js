@@ -1,4 +1,5 @@
 import { addPages, createBook, getBook, listPages, updateBook } from './db.js'
+import { bookmarksFromManifest, bookmarksToManifest } from './sections.js'
 import { makeThumb } from './images.js'
 import { getCrop } from './crop.js'
 
@@ -175,10 +176,7 @@ export async function exportBook(bookId, dirHandle, onProgress) {
 
   // Закладки держатся за страницу, а в файле страница — это её место в списке:
   // при переносе на другую машину у страниц будут новые id, а порядок тот же.
-  const pageIndex = new Map(pages.map((p, i) => [p.id, i]))
-  manifest.bookmarks = (book.bookmarks || [])
-    .filter((b) => pageIndex.has(b.pageId))
-    .map((b) => ({ id: b.id, title: b.title, color: b.color, page: pageIndex.get(b.pageId) }))
+  manifest.bookmarks = bookmarksToManifest(book.bookmarks || [], pages)
 
   await writeFile(
     bookDir,
@@ -279,9 +277,7 @@ async function importOne(bookDir, onProgress) {
   // место на полке приезжает вместе с книжкой: после git clone стена
   // собирается ровно такой, какой её оставили
   await updateBook(book.id, {
-    bookmarks: (manifest.bookmarks || [])
-      .filter((b) => created[b.page])
-      .map((b) => ({ id: b.id, title: b.title, color: b.color, pageId: created[b.page].id })),
+    bookmarks: bookmarksFromManifest(manifest.bookmarks || [], created),
     slug: bookDir.name,
     ...(await readCover(imagesDir, manifest.cover)),
     shelf: manifest.shelf ?? undefined,

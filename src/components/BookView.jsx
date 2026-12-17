@@ -7,6 +7,7 @@ import { bookToPdf } from '../lib/pdf.js'
 import { useFlipper } from '../lib/flip.js'
 import { loadBook } from '../lib/library.js'
 import { prefetch, stopPrefetch } from '../lib/prefetch.js'
+import { hiddenPageIndexes, sectionsFor, visibleSlots } from '../lib/sections.js'
 import { EDITOR } from '../lib/mode.js'
 import Overview from './Overview.jsx'
 import PageRail from './PageRail.jsx'
@@ -45,8 +46,6 @@ const peekScale = (n) => 1 - Math.min(PEEK_MAX, n) * 0.006
 // Насколько лист выступает из-под разворота: справа считаем от первого
 // нераскрытого, слева — от того, что лежит под левой страницей.
 const peekOf = (d) => (d > 0 ? Math.min(PEEK_MAX, d) : Math.max(0, Math.min(PEEK_MAX, -d - 1)))
-const COVER_SLOTS = 2
-
 export default function BookView({ bookId, onBack, entrance = null, onEntered }) {
   const [book, setBook] = useState(null)
   const [pages, setPages] = useState([])
@@ -76,17 +75,14 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
   // Книжка целиком: обложка и форзац спереди, страницы, форзац и задняя
   // обложка сзади. Если страниц нечётное число, последний лист остаётся
   // с чистым оборотом — как в настоящей книжке.
-  const slots = useMemo(() => {
-    const inner = pages.map((page, i) => ({ kind: 'page', page, number: i + 1, index: i }))
-    if (inner.length % 2 === 1) inner.push({ kind: 'blank' })
-    return [
-      { kind: 'cover' },
-      { kind: 'endpaper' },
-      ...inner,
-      { kind: 'endpaper' },
-      { kind: 'backcover' },
-    ]
-  }, [pages])
+  const sections = useMemo(() => sectionsFor(book?.bookmarks || [], pages), [book, pages])
+  const hidden = useMemo(() => hiddenPageIndexes(sections), [sections])
+  const hiddenKey = [...hidden].join(',')
+  const slots = useMemo(() => visibleSlots(pages, hidden), [pages, hidden])
+  const visiblePages = useMemo(() => pages.map((_, i) => i).filter((i) => !hidden.has(i)), [pages, hidden])
+  const slotForPage = useMemo(() => new Map(
+    slots.map((slot, i) => [slot.index, i]).filter(([page]) => page !== undefined),
+  ), [slots])
   const leaves = slots.length / 2
 
   /*
@@ -96,13 +92,10 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
    */
   const marks = useMemo(() => {
     if (!book) return []
-    const at = new Map(pages.map((p, i) => [p.id, i]))
-    return (book.bookmarks || [])
-      .filter((b) => at.has(b.pageId))
-      .map((b) => ({ ...b, page: at.get(b.pageId) }))
-      .sort((a, b) => a.page - b.page)
-      .map((b, k) => ({ ...b, k, leaf: Math.floor((b.page + COVER_SLOTS) / 2) }))
-  }, [book, pages])
+    return sections
+      .filter((b) => !b.hidden && b.end >= b.start && slotForPage.has(b.start))
+      .map((b, k) => ({ ...b, page: b.start, k, leaf: Math.floor(slotForPage.get(b.start) / 2) }))
+  }, [book, sections, slotForPage])
   const maxTurn = pages.length === 0 ? 0 : leaves
   const leavesRef = useRef(leaves)
   leavesRef.current = leaves
@@ -160,9 +153,32 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
   })
 
   const goToPage = useCallback(
-    (p, opts) => goTo(Math.min(maxTurn, Math.round((p + COVER_SLOTS) / 2)), opts),
-    [goTo, maxTurn],
+    (p, opts) => {
+      const slot = slotForPage.get(p)
+      if (slot !== undefined) goTo(Math.min(maxTurn, Math.floor((slot + 1) / 2)), opts)
+    },
+    [goTo, maxTurn, slotForPage],
   )
+
+  const selectedRef = useRef(selected)
+  selectedRef.current = selected
+  const previousHiddenKey = useRef(hiddenKey)
+  useLayoutEffect(() => {
+    if (previousHiddenKey.current === hiddenKey) return
+    previousHiddenKey.current = hiddenKey
+    const current = selectedRef.current
+    const target = visiblePages.find((p) => p >= current) ?? visiblePages[visiblePages.length - 1]
+    if (target === undefined) goTo(0, { instant: true })
+    else {
+      setSelected(target)
+      goToPage(target, { instant: true })
+    }
+  }, [hiddenKey, visiblePages, goTo, goToPage])
+
+  const adjacentPage = (page, direction) =>
+    direction > 0
+      ? visiblePages.find((p) => p > page)
+      : [...visiblePages].reverse().find((p) => p < page)
 
   // Переход к только что добавленной странице нельзя делать сразу: предел
   // листания считается по текущему списку страниц, и цель обрезалась бы
@@ -272,9 +288,10 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
   useEffect(() => {
     if (pendingPage == null) return
     // без анимации: пролистывать полкниги пружиной после каждого добавления незачем
-    goToPage(pendingPage, { instant: true })
+    if (slotForPage.has(pendingPage)) goToPage(pendingPage, { instant: true })
+    else setNotice('Новые страницы находятся в скрытом разделе. Покажите его в закладках.')
     setPendingPage(null)
-  }, [pendingPage, goToPage])
+  }, [pendingPage, goToPage, slotForPage])
 
   /* ---------- данные ---------- */
 
@@ -309,11 +326,11 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
    */
   useEffect(() => {
     if (EDITOR || !pages.length) return
-    const urls = pages.flatMap((p) => (p.items || []).map((it) => it.thumb)).filter(Boolean)
+    const urls = pages.flatMap((p, i) => hidden.has(i) ? [] : (p.items || []).map((it) => it.thumb)).filter(Boolean)
     if (!urls.length) return
     prefetch(urls, (done, total) => setPreload(done >= total ? null : { done, total }))
     return stopPrefetch
-  }, [pages])
+  }, [pages, hidden])
 
   /* ---------- размер разворота ---------- */
 
@@ -416,7 +433,9 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
         : index === 0
           ? -1
           : pages.length - 1
-      const at = lastPage + 1
+      const at = activePages.length
+        ? Math.min(pages.length, lastPage + (lastPage % 2 === 1 ? 2 : 1))
+        : lastPage + 1
       await insertPages(
         bookId,
         at,
@@ -692,7 +711,13 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
   const saveBookmarks = useCallback(
     async (next) => {
       setBook((b) => ({ ...b, bookmarks: next }))
-      await updateBook(bookId, { bookmarks: next })
+      try {
+        await updateBook(bookId, { bookmarks: next })
+      } catch (err) {
+        setNotice(`Не удалось сохранить закладки: ${err.message}`)
+        const saved = await getBook(bookId)
+        if (saved) setBook(saved)
+      }
     },
     [bookId],
   )
@@ -700,11 +725,11 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
   const goToBookmark = useCallback(
     (pageId) => {
       const i = pages.findIndex((p) => p.id === pageId)
-      if (i < 0) return
+      if (i < 0 || hidden.has(i)) return
       setSelected(i)
       goToPage(i)
     },
-    [pages, goToPage],
+    [pages, hidden, goToPage],
   )
 
   const saveItems = useCallback(async (pageId, items) => {
@@ -776,7 +801,8 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
 
   const moveEditing = async (d) => {
     if (editing === null) return
-    const next = Math.min(pages.length - 1, Math.max(0, editing + d))
+    const next = adjacentPage(editing, d)
+    if (next === undefined) return
     setSelected(next)
     goToPage(next)
     await ensureEditable(next)
@@ -888,7 +914,7 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
               onClick={() => setMarksOpen((v) => !v)}
               disabled={!pages.length}
             >
-              Закладки{marks.length ? ` · ${marks.length}` : ''}
+              Закладки{sections.length ? ` · ${sections.length}` : ''}
             </button>
           )}
           <button className="btn" onClick={() => setOverview((v) => !v)} disabled={!pages.length}>
@@ -913,6 +939,7 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
                   accept="image/*,.heic,.heif"
                   multiple
                   hidden
+                  disabled={pages.length > 0 && !visiblePages.length}
                   onChange={(e) => {
                     addImagesToPage(e.target.files, pages.length ? selected : null)
                     e.target.value = ''
@@ -926,6 +953,7 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
                   accept="image/*,.heic,.heif"
                   multiple
                   hidden
+                  disabled={pages.length > 0 && !visiblePages.length}
                   onChange={(e) => {
                     addSpreadImages(e.target.files)
                     e.target.value = ''
@@ -934,7 +962,7 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
               </label>
             </>
           )}
-          <button className="btn" onClick={savePdf} disabled={!pages.length} title="Вся книжка одним файлом">
+          <button className="btn" onClick={savePdf} disabled={!visiblePages.length} title="Видимые страницы одним файлом">
             PDF
           </button>
           {!EDITOR ? null : sync.state === 'prompt' ? (
@@ -954,7 +982,7 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
       </header>
 
       {overview ? (
-        <Overview pages={pages} current={selected} aspect={aspect} onPick={pickFromOverview} />
+        <Overview pages={pages} hidden={hidden} current={selected} aspect={aspect} onPick={pickFromOverview} />
       ) : (
         <>
           <div className="stage" ref={stageRef} onClick={onStageClick} {...handlers}>
@@ -972,6 +1000,11 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
                     </button>
                   </div>
                 )}
+              </div>
+            ) : !visiblePages.length ? (
+              <div className="empty stage-empty" data-no-drag>
+                <p>Все разделы скрыты.</p>
+                {EDITOR && <p className="muted">Откройте закладки, чтобы снова показать раздел.</p>}
               </div>
             ) : (
               <div className="spread" ref={spreadRef} style={{ width: box.w * 2, height: box.h }}>
@@ -1045,7 +1078,7 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
             )}
           </div>
 
-          {pages.length > 0 && (
+          {visiblePages.length > 0 && (
             <p className="stage-hint">
               {EDITOR
                 ? 'Коснитесь страницы, чтобы открыть правку'
@@ -1053,9 +1086,10 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
             </p>
           )}
 
-          {pages.length > 0 && (
+          {visiblePages.length > 0 && (
             <PageRail
               pages={pages}
+              hidden={hidden}
               active={activePages}
               selected={selected}
               aspect={aspect}
@@ -1103,9 +1137,12 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
         <PageZoom
           pages={pages}
           index={zoom}
+          canPrev={adjacentPage(zoom, -1) !== undefined}
+          canNext={adjacentPage(zoom, 1) !== undefined}
           aspect={aspect}
           onMove={(d) => {
-            const next = Math.min(pages.length - 1, Math.max(0, zoom + d))
+            const next = adjacentPage(zoom, d)
+            if (next === undefined) return
             setZoom(next)
             setSelected(next)
             goToPage(next)
@@ -1122,8 +1159,8 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
           number={editing + 1}
           total={pages.length}
           aspect={aspect}
-          canPrev={editing > 0}
-          canNext={editing < pages.length - 1}
+          canPrev={adjacentPage(editing, -1) !== undefined}
+          canNext={adjacentPage(editing, 1) !== undefined}
           busy={!!importing}
           onMove={moveEditing}
           onClose={() => setEditing(null)}

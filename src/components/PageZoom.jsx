@@ -6,7 +6,7 @@ import PageContent from './PageContent.jsx'
  * а показывает страницу во весь экран. На телефоне это главный способ
  * рассматривать рисунки — разворот там мелкий, а страница занимает всё.
  */
-export default function PageZoom({ pages, index, aspect = 1, onMove, onClose }) {
+export default function PageZoom({ pages, index, canPrev, canNext, aspect = 1, onMove, onClose }) {
   const page = pages[index]
 
   useEffect(() => {
@@ -44,13 +44,13 @@ export default function PageZoom({ pages, index, aspect = 1, onMove, onClose }) 
         <PageContent page={page} number={index + 1} />
       </div>
       <div className="zoom-bar" onClick={(e) => e.stopPropagation()}>
-        <button className="btn" onClick={() => onMove(-1)} disabled={index === 0}>
+        <button className="btn" onClick={() => onMove(-1)} disabled={!canPrev}>
           ←
         </button>
         <span className="counter">
           {index + 1} / {pages.length}
         </span>
-        <button className="btn" onClick={() => onMove(1)} disabled={index === pages.length - 1}>
+        <button className="btn" onClick={() => onMove(1)} disabled={!canNext}>
           →
         </button>
         <button className="btn" onClick={onClose}>

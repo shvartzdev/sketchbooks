@@ -1609,12 +1609,48 @@ input[type="number"],
   color: var(--text);
   font: inherit;
 }
+.bookmark-range {
+  white-space: nowrap;
+}
+.bookmark-visibility {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  padding: 4px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+}
+.bookmark-visibility[aria-pressed="true"] {
+  opacity: 0.55;
+}
 .bookmark-tools {
   display: flex;
   align-items: center;
   gap: 6px;
   margin: 6px 0 0 18px;
   flex-wrap: wrap;
+}
+.bookmark-start,
+.bookmark-start label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.bookmark-start {
+  font-size: 13px;
+  color: var(--text);
+}
+.bookmark-start input {
+  width: 4.5em;
+  padding: 3px 4px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
 }
 .bookmark-swatch {
   width: 16px;
