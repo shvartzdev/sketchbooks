@@ -3164,43 +3164,50 @@
       "title": "Ботаника",
       "color": "#e8b84a",
       "page": 0,
+      "endPage": 17,
       "hidden": true
     },
     {
       "id": "6cq636onmu6ztlet",
       "title": "Санкт-Петербург",
       "color": "#6f9ec8",
-      "page": 18
+      "page": 18,
+      "endPage": 49
     },
     {
       "id": "6n6jn6nimu6zuanq",
       "title": "Зоологический музей",
       "color": "#86b59c",
-      "page": 50
+      "page": 50,
+      "endPage": 77
     },
     {
       "id": "rl2s6ansmu6zuqhn",
       "title": "Океанариум",
       "color": "#6f9ec8",
-      "page": 78
+      "page": 78,
+      "endPage": 83
     },
     {
       "id": "ggxljqppmu6zuzhl",
       "title": "Музей Арктики",
       "color": "#b99ad6",
-      "page": 84
+      "page": 84,
+      "endPage": 87
     },
     {
       "id": "0p65fcm5mu6zv98j",
       "title": "Эрмитаж",
       "color": "#6f9ec8",
-      "page": 88
+      "page": 88,
+      "endPage": 109
     },
     {
       "id": "qbx5wqfgmu6zvlni",
       "title": "Музей аномалий тела",
       "color": "#e07a5f",
-      "page": 110
+      "page": 110,
+      "endPage": 129
     }
   ]
 }
