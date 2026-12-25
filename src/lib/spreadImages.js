@@ -16,36 +16,42 @@ export function imageBounds(item, pageAspect) {
   }
 }
 
-export function snapSide(item, pageAspect, availableSides) {
-  const area = item.w * item.h
-  if (!area) return null
+function pageOverlap(item, side, pageAspect) {
   const center = { x: item.x + item.w / 2, y: item.y + item.h / 2 }
-  const polygon = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => {
+  let clipped = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => {
     const point = toPageDelta(x * item.w / 2, y * item.h / 2, item.rot, pageAspect)
     return { x: center.x + point.dx, y: center.y + point.dy }
   })
-  for (const side of availableSides) {
-    let clipped = polygon
-    for (const [axis, boundary, direction] of [['x', side, 1], ['x', side + 1, -1], ['y', 0, 1], ['y', 1, -1]]) {
-      const input = clipped
-      clipped = []
-      for (let i = 0; i < input.length; i++) {
-        const from = input[i]
-        const to = input[(i + 1) % input.length]
-        const insideFrom = direction * (from[axis] - boundary) >= 0
-        const insideTo = direction * (to[axis] - boundary) >= 0
-        if (insideFrom) clipped.push(from)
-        if (insideFrom !== insideTo) {
-          const t = (boundary - from[axis]) / (to[axis] - from[axis])
-          clipped.push({ x: from.x + t * (to.x - from.x), y: from.y + t * (to.y - from.y) })
-        }
+  for (const [axis, boundary, direction] of [['x', side, 1], ['x', side + 1, -1], ['y', 0, 1], ['y', 1, -1]]) {
+    const input = clipped
+    clipped = []
+    for (let i = 0; i < input.length; i++) {
+      const from = input[i]
+      const to = input[(i + 1) % input.length]
+      const insideFrom = direction * (from[axis] - boundary) >= 0
+      const insideTo = direction * (to[axis] - boundary) >= 0
+      if (insideFrom) clipped.push(from)
+      if (insideFrom !== insideTo) {
+        const t = (boundary - from[axis]) / (to[axis] - from[axis])
+        clipped.push({ x: from.x + t * (to.x - from.x), y: from.y + t * (to.y - from.y) })
       }
     }
-    const overlap = Math.abs(clipped.reduce((sum, point, index) => {
-      const next = clipped[(index + 1) % clipped.length]
-      return sum + point.x * next.y - next.x * point.y
-    }, 0)) / 2
-    if (overlap / area >= 0.7 - 1e-10) return side
+  }
+  return Math.abs(clipped.reduce((sum, point, index) => {
+    const next = clipped[(index + 1) % clipped.length]
+    return sum + point.x * next.y - next.x * point.y
+  }, 0)) / 2
+}
+
+export function overlapsPage(item, side, pageAspect) {
+  return pageOverlap(item, side, pageAspect) > 1e-10
+}
+
+export function snapSide(item, pageAspect, availableSides) {
+  const area = item.w * item.h
+  if (!area) return null
+  for (const side of availableSides) {
+    if (pageOverlap(item, side, pageAspect) / area >= 0.7 - 1e-10) return side
   }
   return null
 }

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { fillPage, imageBounds, resizeImage, scaleImage, showFullImage, snapPreview, snapSide, spreadImageItems } from './spreadImages.js'
+import { fillPage, imageBounds, overlapsPage, resizeImage, scaleImage, showFullImage, snapPreview, snapSide, spreadImageItems } from './spreadImages.js'
 import { toLocalDelta, toPageDelta } from './geometry.js'
 
 test('snaps only when at least 70 percent overlaps an actual page', () => {
@@ -41,6 +41,15 @@ test('rotated overlap uses the image itself rather than its bounding box', () =>
   assert.equal(snapSide({ ...diamond, x: 0.7 }, 1, [0]), null)
 })
 
+test('a stretched image overlaps the adjacent page only when it crosses the gutter', () => {
+  const image = { x: 0.1, y: 0.2, w: 0.9, h: 0.5, rot: 0 }
+  assert.equal(overlapsPage(image, 1, 0.75), false)
+  assert.equal(overlapsPage({ ...image, w: 1.1 }, 1, 0.75), true)
+  assert.equal(overlapsPage({ ...image, x: -0.5 }, 1, 0.75), false)
+  assert.equal(overlapsPage({ ...image, x: 0.8, y: 1.1 }, 1, 0.75), false)
+  assert.equal(overlapsPage({ x: 0.88, y: -0.24, w: 0.2, h: 0.2, rot: 45 }, 1, 1), false)
+})
+
 test('filling preserves each quarter-turn and covers a non-square page', () => {
   for (const rot of [0, 90, 180, 270]) {
     const image = fillPage({ rot, iw: 1200, ih: 800, crop: { x: 0, y: 0, w: 1, h: 1 } }, 0.75)
@@ -73,6 +82,16 @@ test('editing or placing an image keeps its layer below existing text', () => {
   assert.deepEqual(placed.map((item) => item.id), ['image', 'text'])
   assert.equal(placed[0].spreadDraft, undefined)
   assert.deepEqual(spreadImageItems(placed, image, 0, null, true, true), [text])
+})
+
+test('stretching a placed image across pages keeps matching coordinates on both sides', () => {
+  const image = { id: 'image', x: 0.1, y: 0.2, w: 1.4, h: 0.6 }
+  const left = spreadImageItems([{ ...image, w: 0.6 }], image, 0, null, false, true)
+  const right = spreadImageItems([], image, 1, null, false, false)
+  assert.equal(left[0].x, 0.1)
+  assert.ok(Math.abs(right[0].x + 0.9) < 1e-10)
+  assert.equal(left[0].spreadDraft.id, right[0].spreadDraft.id)
+  assert.equal(left[0].w, right[0].w)
 })
 
 test('bringing an image to the front changes layer order without moving other items', () => {
