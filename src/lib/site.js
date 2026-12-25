@@ -82,8 +82,9 @@ export function siteBook(slug) {
       locationName: page.locationName ?? '',
       lat: Number.isFinite(page.lat) ? page.lat : null,
       lon: Number.isFinite(page.lon) ? page.lon : null,
+      ...(page.map ? { map: page.map } : {}),
       items: (page.items || []).map((it) => {
-        if (it.kind === 'text') return { ...it } // подпись — просто текст, файла нет
+        if (it.kind === 'text' || it.kind === 'map') return { ...it }
         const origin = dataUrl(`${slug}/${it.file}`)
         return {
           ...it,

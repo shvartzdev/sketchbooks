@@ -3,6 +3,8 @@ import { getCrop } from './crop.js'
 import { rad } from './geometry.js'
 import { slugify } from './exchange.js'
 import { hiddenPageIndexes, sectionsFor } from './sections.js'
+import { drawMapPage } from './mapPagePdf.js'
+import { mapIntersectsPage, mapItemFrame } from './mapPages.js'
 
 /*
  * Вся книжка одним PDF: страница файла = страница скетчбука, в тех же
@@ -38,6 +40,8 @@ async function renderPage(page, book, pxPerMm) {
 
   const { width: W, height: H } = canvas
 
+  if (page.map) await drawMapPage(ctx, page.map, W, H, import.meta.env.BASE_URL)
+
   // старые страницы держат скан подложкой во всю страницу
   if (page.blob) {
     const bitmap = await loadBitmap(page.blob)
@@ -49,6 +53,18 @@ async function renderPage(page, book, pxPerMm) {
   }
 
   for (const item of page.items || []) {
+    if (item.kind === 'map') {
+      if (!mapIntersectsPage(item)) continue
+      const frame = mapItemFrame(item)
+      ctx.save()
+      ctx.beginPath()
+      ctx.rect(0, 0, W, H)
+      ctx.clip()
+      ctx.translate(frame.x * W, frame.y * H)
+      await drawMapPage(ctx, item.map, frame.w * W, frame.h * H, import.meta.env.BASE_URL)
+      ctx.restore()
+      continue
+    }
     if (item.kind === 'text') {
       drawText(ctx, item, W, H)
       continue
