@@ -20,6 +20,7 @@ function PageContent({
   thumbs = false,
   eager = false,
   onPhotoClick,
+  activeImageId,
 }) {
   if (!page) return null
   const items = page.items || []
@@ -47,7 +48,8 @@ function PageContent({
         return (
           <ItemContainer
             key={it.id}
-            className={'page-item' + (zoomable ? ' page-item-zoomable' : '')}
+            className={'page-item' + (zoomable ? ' page-item-zoomable' : '') + (it.spreadDraft ? ' spread-draft-item' : '') +
+              (it.id === activeImageId ? ' spread-active-item' : '')}
             style={{
               left: `${frame.x * 100}%`,
               top: `${frame.y * 100}%`,
@@ -55,6 +57,7 @@ function PageContent({
               height: `${frame.h * 100}%`,
               transform: it.rot ? `rotate(${it.rot}deg)` : undefined,
             }}
+            data-item-id={it.id}
             data-photo-id={it.kind === 'text' || it.kind === 'map' ? undefined : it.id}
             data-map-group={it.kind === 'map' ? it.groupId : undefined}
             {...(zoomable

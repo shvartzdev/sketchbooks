@@ -1,0 +1,76 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { fillPage, imageBounds, resizeImage, scaleImage, snapPreview, snapSide, spreadImageItems } from './spreadImages.js'
+import { toLocalDelta, toPageDelta } from './geometry.js'
+
+test('snaps only when at least 70 percent overlaps an actual page', () => {
+  const image = { x: 0.31, y: 0.1, w: 1, h: 0.8, rot: 0 }
+  assert.equal(snapSide(image, 0.75, [0, 1]), null)
+  assert.equal(snapSide({ ...image, x: 0.3 }, 0.75, [0, 1]), 0)
+  assert.equal(snapSide({ ...image, x: 0.7 }, 0.75, [0, 1]), 1)
+  assert.equal(snapSide({ ...image, x: 0.7 }, 0.75, [0]), null)
+  assert.equal(snapSide({ ...image, x: 1, y: 0.5 }, 0.75, [0, 1]), null)
+})
+
+test('resizing keeps the crop and proportions and anchors the opposite corner', () => {
+  for (const rot of [0, 90, 225]) {
+    const item = { x: 0.6, y: 0.2, w: 0.8, h: 0.5, rot, crop: { x: 0.2, y: 0.1, w: 0.6, h: 0.7 } }
+    const resized = resizeImage(item, 'se', 0.2, 0.1, 0.75)
+    assert.ok(Math.abs(resized.w / resized.h - item.w / item.h) < 1e-10)
+    assert.deepEqual(resized.crop, item.crop)
+    const corner = (image) => {
+      const offset = toPageDelta(-image.w / 2, -image.h / 2, image.rot, 0.75)
+      return { x: image.x + image.w / 2 + offset.dx, y: image.y + image.h / 2 + offset.dy }
+    }
+    assert.ok(Math.abs(corner(item).x - corner(resized).x) < 1e-10)
+    assert.ok(Math.abs(corner(item).y - corner(resized).y) < 1e-10)
+    assert.deepEqual(scaleImage(item, 1.15).crop, item.crop)
+  }
+})
+
+test('preview uses the same fitted image as final placement and disappears outside the threshold', () => {
+  const item = { x: 0.7, y: 0.2, w: 1, h: 0.8, rot: 0, iw: 1200, ih: 800 }
+  assert.equal(snapPreview({ ...item, x: 0.69 }, 0.75, [0, 1]), null)
+  assert.deepEqual(snapPreview(item, 0.75, [0, 1]), { side: 1, image: fillPage(item, 0.75) })
+})
+
+test('rotated overlap uses the image itself rather than its bounding box', () => {
+  const diamond = { x: 0.25, y: 0.25, w: 0.5, h: 0.5, rot: 45 }
+  assert.equal(snapSide(diamond, 1, [0]), 0)
+  assert.equal(snapSide({ ...diamond, x: 0.65 }, 1, [0]), 0)
+  assert.equal(snapSide({ ...diamond, x: 0.7 }, 1, [0]), null)
+})
+
+test('filling preserves each quarter-turn and covers a non-square page', () => {
+  for (const rot of [0, 90, 180, 270]) {
+    const image = fillPage({ rot, iw: 1200, ih: 800, crop: { x: 0, y: 0, w: 1, h: 1 } }, 0.75)
+    const bounds = imageBounds(image, 0.75)
+    assert.ok(Math.abs(bounds.x) < 1e-10 && Math.abs(bounds.y) < 1e-10)
+    assert.ok(Math.abs(bounds.w - 1) < 1e-10 && Math.abs(bounds.h - 1) < 1e-10)
+    assert.equal(image.rot, rot)
+    assert.ok(image.crop.x >= 0 && image.crop.y >= 0)
+    assert.ok(image.crop.x + image.crop.w <= 1 + 1e-10)
+    assert.ok(image.crop.y + image.crop.h <= 1 + 1e-10)
+  }
+})
+
+test('filling a freely rotated image still covers every page corner', () => {
+  const image = fillPage({ rot: 45, iw: 1200, ih: 800, crop: { x: 0, y: 0, w: 1, h: 1 } }, 0.75)
+  for (const [x, y] of [[0, 0], [1, 0], [1, 1], [0, 1]]) {
+    const point = toLocalDelta(x - 0.5, y - 0.5, image.rot, 0.75)
+    assert.ok(Math.abs(point.dx) <= image.w / 2 + 1e-10)
+    assert.ok(Math.abs(point.dy) <= image.h / 2 + 1e-10)
+  }
+})
+
+test('editing or placing an image keeps its layer below existing text', () => {
+  const image = { id: 'image', x: 0.1, y: 0, w: 0.8, h: 1 }
+  const text = { id: 'text', kind: 'text', text: 'Над изображением' }
+  const draft = spreadImageItems([image, text], image, 0, null, false, true)
+  assert.deepEqual(draft.map((item) => item.id), ['image', 'text'])
+  assert.equal(draft[0].spreadDraft.side, 0)
+  const placed = spreadImageItems(draft, image, 0, 0, false, false)
+  assert.deepEqual(placed.map((item) => item.id), ['image', 'text'])
+  assert.equal(placed[0].spreadDraft, undefined)
+  assert.deepEqual(spreadImageItems(placed, image, 0, null, true, true), [text])
+})
