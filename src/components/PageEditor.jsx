@@ -373,7 +373,7 @@ export default function PageEditor({
         <div
           className={'editor-page' + (cropping ? ' editor-page-crop' : '')}
           ref={pageRef}
-          style={{ aspectRatio: String(aspect) }}
+          style={{ aspectRatio: String(aspect), width: `min(100%, calc(${100 * aspect}dvh - ${200 * aspect}px))` }}
           onPointerDown={() => {
             setSelected(null)
             setCropping(null)

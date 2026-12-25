@@ -17,17 +17,17 @@ function Scrim({ children, onCancel }) {
   )
 }
 
-export function Confirm({ title, text, confirmLabel = 'Удалить', onConfirm, onCancel }) {
+export function Confirm({ title, text, confirmLabel = 'Удалить', onConfirm, onCancel, busy = false }) {
   return (
     <Scrim onCancel={onCancel}>
       <div className="dialog dialog-narrow">
         <h2>{title}</h2>
         {text && <p className="muted">{text}</p>}
         <div className="dialog-actions">
-          <button className="btn" onClick={onCancel}>
+          <button className="btn" onClick={onCancel} disabled={busy}>
             Отмена
           </button>
-          <button className="btn btn-danger" onClick={onConfirm}>
+          <button className="btn btn-danger" onClick={onConfirm} disabled={busy}>
             {confirmLabel}
           </button>
         </div>

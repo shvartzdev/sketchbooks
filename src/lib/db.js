@@ -349,8 +349,28 @@ export async function addPageText(pageId, item) {
   })
 }
 
-export async function deletePage(id) {
-  await tx('pages', 'readwrite', (s) => s.delete(id))
+export async function deletePages(bookId, targets) {
+  const ids = targets.map((target) => target.id)
+  if (!ids.length || new Set(ids).size !== ids.length) throw new Error('Не выбраны страницы для удаления.')
+  const db = await openDB()
+  await new Promise((resolve, reject) => {
+    const transaction = db.transaction('pages', 'readwrite')
+    const store = transaction.objectStore('pages')
+    let failure = 'Не удалось удалить страницы.'
+    const request = store.index('bookId').getAll(bookId)
+    request.onsuccess = () => {
+      const pages = request.result.sort((a, b) => a.order - b.order)
+      if (targets.some((target) => !Number.isInteger(target.number) || pages[target.number - 1]?.id !== target.id)) {
+        failure = 'Страницы изменились. Ничего не удалено; обновите книгу и проверьте номера.'
+        transaction.abort()
+        return
+      }
+      ids.forEach((id) => store.delete(id))
+    }
+    transaction.oncomplete = resolve
+    transaction.onerror = () => reject(transaction.error)
+    transaction.onabort = () => reject(transaction.error || new Error(failure))
+  })
 }
 
 // Перестановка страниц: принимает массив id в нужном порядке.

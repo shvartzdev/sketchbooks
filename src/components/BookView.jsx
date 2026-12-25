@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { addPages, addPageText, deletePage, getBook, insertPages, listPages, saveMapGroup, saveSpreadImage, saveSpreadText, updateBook, updatePage, updatePagesLocation, uid } from '../lib/db.js'
+import { addPages, addPageText, deletePages, getBook, insertPages, listPages, saveMapGroup, saveSpreadImage, saveSpreadText, updateBook, updatePage, updatePagesLocation, uid } from '../lib/db.js'
 import { prepareScans } from '../lib/images.js'
 import { deriveCropH } from '../lib/crop.js'
 import { askPermission, folderState, getFolder, syncBook } from '../lib/folder.js'
@@ -21,6 +21,7 @@ import MapPlacementEditor from './MapPlacementEditor.jsx'
 import SpreadImages from './SpreadImages.jsx'
 import SpreadText from './SpreadText.jsx'
 import { mapItemFrame, newMapPage } from '../lib/mapPages.js'
+import { pageDeletionImpact } from '../lib/pageActions.js'
 import { Confirm, NumberAsk } from './Dialog.jsx'
 
 /*
@@ -61,6 +62,7 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
   const [editingSpreadImage, setEditingSpreadImage] = useState(null)
   const [editingSpreadText, setEditingSpreadText] = useState(null)
   const [ask, setAsk] = useState(null)
+  const [deleting, setDeleting] = useState(false)
   const [zoom, setZoom] = useState(null) // страница, открытая крупно (витрина)
   const [photoZoom, setPhotoZoom] = useState(null)
   const [marksOpen, setMarksOpen] = useState(false) // панель закладок
@@ -264,8 +266,6 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
     },
     [goToPage],
   )
-  const askDeletePage = useCallback(() => setAsk({ type: 'deletePage' }), [])
-
   // что сейчас на развороте
   const leftSlot = slots[index * 2 - 1]
   const rightSlot = slots[index * 2]
@@ -999,18 +999,33 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
     await updatePage(pageId, { items })
   }, [])
 
-  const removeSelected = async () => {
-    const page = pages[selected]
-    setAsk(null)
-    if (!page) return
-    await deletePage(page.id)
-    const fresh = await reload()
-    if (fresh.length) {
-      const next = Math.min(selected, fresh.length - 1)
-      setSelected(next)
-      goToPage(next)
-    } else {
-      goTo(0, { instant: true })
+  const removePages = async () => {
+    if (deleting || ask?.type !== 'deletePages') return
+    setDeleting(true)
+    let removed = false
+    try {
+      await deletePages(bookId, ask.pages)
+      removed = true
+      const fresh = await reload()
+      const nextHidden = hiddenPageIndexes(sectionsFor(book.bookmarks || [], fresh))
+      const available = fresh.map((_, i) => i).filter((i) => !nextHidden.has(i))
+      const anchor = ask.pages[0].number - 1
+      const next = available.find((i) => i >= anchor) ?? available.at(-1)
+      setEditingSpreadImage(null)
+      setEditingSpreadText(null)
+      if (next === undefined) goTo(0, { instant: true })
+      else {
+        setSelected(next)
+        setPendingPage(next)
+      }
+      setAsk(null)
+    } catch (error) {
+      if (removed) setAsk(null)
+      setNotice(removed
+        ? `Страницы удалены, но не удалось обновить книгу: ${error.message}`
+        : `Не удалось удалить страницы: ${error.message}`)
+    } finally {
+      setDeleting(false)
     }
   }
 
@@ -1345,6 +1360,21 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
                     </button>
                   </div>
                 </div>
+                <ActionsMenu
+                  key={activePages.map((i) => pages[i].id).join(':')}
+                  label="Действия разворота"
+                  buttonText="Разворот ⋯"
+                  className="spread-actions"
+                  actions={[{
+                    label: 'Удалить разворот',
+                    disabled: activePages.length !== 2,
+                    title: activePages.length !== 2 ? 'На развороте должны быть две видимые страницы' : undefined,
+                    onClick: () => setAsk({
+                      type: 'deletePages',
+                      pages: activePages.map((i) => ({ id: pages[i].id, number: i + 1 })),
+                    }),
+                  }]}
+                />
                 <input
                   ref={pageFileRef}
                   type="file"
@@ -1489,6 +1519,26 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
                 ))}
               </div>
             )}
+            {EDITOR && !textItem && !editingSpreadImage && activePages.length > 0 && (
+              <div className="page-actions-layer" style={{ width: box.w * 2, height: box.h }} data-no-drag>
+                {[leftSlot, rightSlot].map((slot, side) => slot?.kind === 'page' && (
+                  <ActionsMenu
+                    key={slot.page.id}
+                    label={`Действия страницы ${slot.number}`}
+                    buttonText="⋯"
+                    className={'page-actions ' + (side === 0 ? 'is-left' : 'is-right')}
+                    actions={[
+                      { label: 'Открыть редактор страницы', onClick: () => {
+                        openEditor(slot.index).catch((error) => setNotice(`Не удалось открыть страницу: ${error.message}`))
+                      } },
+                      { label: `Удалить страницу ${slot.number}`, onClick: () => setAsk({
+                        type: 'deletePages', pages: [{ id: slot.page.id, number: slot.number }],
+                      }) },
+                    ]}
+                  />
+                ))}
+              </div>
+            )}
             {EDITOR && drafts.length > 0 && !textItem && (
               <SpreadImages drafts={drafts} pages={spreadPages} aspect={aspect} width={box.w * 2} height={box.h}
                 onSave={async (image, side, remove) => {
@@ -1546,7 +1596,6 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
               selected={selected}
               aspect={aspect}
               onPick={pickPage}
-              onDelete={EDITOR ? askDeletePage : null}
             />
           )}
 
@@ -1677,14 +1726,71 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
         />
       )}
 
-      {ask?.type === 'deletePage' && (
-        <Confirm
-          title={`Удалить страницу ${selected + 1}?`}
-          text="Страница и всё, что на ней собрано, пропадут безвозвратно."
-          onCancel={() => setAsk(null)}
-          onConfirm={removeSelected}
+      {ask?.type === 'deletePages' && (() => {
+        const impact = pageDeletionImpact(pages, book.bookmarks || [], ask.pages.map((page) => page.id))
+        const numbers = ask.pages.map((page) => page.number).join(' и ')
+        return <Confirm
+          title={ask.pages.length === 2 ? `Удалить разворот: страницы ${numbers}?` : `Удалить страницу ${numbers}?`}
+          text={<>
+            {ask.pages.length === 2
+              ? 'Страницы и всё, что на них размещено, будут удалены безвозвратно.'
+              : 'Страница и всё, что на ней размещено, будут удалены безвозвратно.'}
+            {impact.hasMap && (impact.partialMap
+              ? ' На странице есть часть карты; другая часть останется на соседней странице.'
+              : ' На удаляемых страницах есть карта.')}
+            {impact.splitMap && ' Другая карта разделится между разворотами.'}
+            {impact.shiftsSpreads && ' Последующие страницы изменят положение на разворотах.'}
+            {impact.affectsBookmarks && ' Границы закладок на этих страницах изменятся или перестанут отображаться.'}
+          </>}
+          busy={deleting}
+          onCancel={() => { if (!deleting) setAsk(null) }}
+          onConfirm={removePages}
         />
-      )}
+      })()}
+    </div>
+  )
+}
+
+function ActionsMenu({ label, buttonText, className, actions }) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef(null)
+
+  useEffect(() => {
+    if (!open) return
+    const outside = (event) => {
+      if (!ref.current?.contains(event.target)) setOpen(false)
+    }
+    const escape = (event) => {
+      if (event.key === 'Escape') {
+        event.stopPropagation()
+        setOpen(false)
+      }
+    }
+    document.addEventListener('pointerdown', outside)
+    document.addEventListener('keydown', escape)
+    return () => {
+      document.removeEventListener('pointerdown', outside)
+      document.removeEventListener('keydown', escape)
+    }
+  }, [open])
+
+  return (
+    <div className={'actions-menu ' + className} ref={ref} data-no-drag onClick={(event) => event.stopPropagation()}>
+      <button type="button" className={className.startsWith('page-actions') ? 'page-actions-trigger' : 'tool-button'}
+        aria-label={label} aria-expanded={open} title={label} onClick={() => setOpen((value) => !value)}>
+        {buttonText}
+      </button>
+      {open && <div className="actions-popover" role="group" aria-label={label}>
+        {actions.map((action) => (
+          <div key={action.label}>
+            <button type="button" disabled={action.disabled} title={action.title}
+              onClick={() => { setOpen(false); action.onClick() }}>
+              {action.label}
+            </button>
+            {action.disabled && action.title && <p className="actions-help">{action.title}.</p>}
+          </div>
+        ))}
+      </div>}
     </div>
   )
 }
