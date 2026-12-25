@@ -87,3 +87,22 @@ test('without hidden sections the original spreads remain unchanged', () => {
     'cover', 'endpaper', 'page', 'page', 'page', 'blank', 'endpaper', 'backcover',
   ])
 })
+
+test('section location survives export and import', () => {
+  const located = [{
+    id: 'located',
+    title: 'Байкал',
+    color: '#86b59c',
+    pageId: pages[1].id,
+    endPageId: pages[2].id,
+    locationName: 'Иркутск-Пасс.',
+    lat: 52.283,
+    lon: 104.261,
+  }]
+  const manifest = bookmarksToManifest(located, pages)
+  const imported = bookmarksFromManifest(manifest, pages.map((page) => ({ id: `new-${page.id}` })))
+
+  strictEqual(imported[0].locationName, 'Иркутск-Пасс.')
+  strictEqual(imported[0].lat, 52.283)
+  strictEqual(imported[0].lon, 104.261)
+})

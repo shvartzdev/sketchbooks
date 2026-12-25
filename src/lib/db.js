@@ -133,6 +133,9 @@ function makePages(bookId, items, startOrder) {
     w: item.w ?? null,
     h: item.h ?? null,
     items: item.items ?? [],
+    locationName: item.locationName ?? '',
+    lat: Number.isFinite(item.lat) ? item.lat : null,
+    lon: Number.isFinite(item.lon) ? item.lon : null,
     note: '',
     createdAt: Date.now(),
   }))
@@ -187,6 +190,29 @@ export async function updatePage(id, patch) {
   const next = { ...page, ...patch }
   await tx('pages', 'readwrite', (s) => s.put(next))
   return next
+}
+
+export async function updatePagesLocation(ids, location) {
+  const db = await openDB()
+  await new Promise((resolve, reject) => {
+    const transaction = db.transaction('pages', 'readwrite')
+    const store = transaction.objectStore('pages')
+    let missing = false
+    for (const id of ids) {
+      const request = store.get(id)
+      request.onsuccess = () => {
+        if (!request.result) {
+          missing = true
+          transaction.abort()
+          return
+        }
+        store.put({ ...request.result, ...location })
+      }
+    }
+    transaction.oncomplete = resolve
+    transaction.onerror = () => reject(transaction.error)
+    transaction.onabort = () => reject(transaction.error || new Error(missing ? 'Страница не найдена.' : 'Не удалось сохранить локацию.'))
+  })
 }
 
 export async function deletePage(id) {

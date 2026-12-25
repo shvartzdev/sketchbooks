@@ -163,7 +163,13 @@ export async function exportBook(bookId, dirHandle, onProgress) {
       })
       onProgress?.(++done, total)
     }
-    manifest.pages.push({ id: page.id, items })
+    manifest.pages.push({
+      id: page.id,
+      items,
+      ...(page.locationName ? { locationName: page.locationName } : {}),
+      ...(Number.isFinite(page.lat) ? { lat: round(page.lat, 6) } : {}),
+      ...(Number.isFinite(page.lon) ? { lon: round(page.lon, 6) } : {}),
+    })
   }
 
   // Имя файла обложки — от её id: новая обложка ложится новым файлом, и сборка
@@ -270,7 +276,12 @@ async function importOne(bookDir, onProgress) {
       })
       onProgress?.(++done, total)
     }
-    pages.push({ items })
+    pages.push({
+      items,
+      locationName: page.locationName ?? '',
+      lat: Number.isFinite(page.lat) ? page.lat : null,
+      lon: Number.isFinite(page.lon) ? page.lon : null,
+    })
   }
 
   const created = await addPages(book.id, pages)

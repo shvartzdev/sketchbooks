@@ -79,6 +79,9 @@ export function siteBook(slug) {
       order: i,
       blob: null,
       thumb: null,
+      locationName: page.locationName ?? '',
+      lat: Number.isFinite(page.lat) ? page.lat : null,
+      lon: Number.isFinite(page.lon) ? page.lon : null,
       items: (page.items || []).map((it) => {
         if (it.kind === 'text') return { ...it } // подпись — просто текст, файла нет
         const origin = dataUrl(`${slug}/${it.file}`)

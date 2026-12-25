@@ -35,6 +35,9 @@ export function bookmarksToManifest(bookmarks, pages) {
         page: pageIndex.get(bookmark.pageId),
         ...(section && section.end >= section.start ? { endPage: section.end } : {}),
         ...(bookmark.hidden ? { hidden: true } : {}),
+        ...(bookmark.locationName ? { locationName: bookmark.locationName } : {}),
+        ...(Number.isFinite(bookmark.lat) ? { lat: bookmark.lat } : {}),
+        ...(Number.isFinite(bookmark.lon) ? { lon: bookmark.lon } : {}),
       }
     })
 }
@@ -51,6 +54,9 @@ export function bookmarksFromManifest(bookmarks, pages) {
         pageId: pages[bookmark.page].id,
         ...(endPage ? { endPageId: endPage.id } : {}),
         ...(bookmark.hidden ? { hidden: true } : {}),
+        ...(bookmark.locationName ? { locationName: bookmark.locationName } : {}),
+        ...(Number.isFinite(bookmark.lat) ? { lat: bookmark.lat } : {}),
+        ...(Number.isFinite(bookmark.lon) ? { lon: bookmark.lon } : {}),
       }
     })
 }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { addPages, deletePage, getBook, insertPages, listPages, updateBook, updatePage, uid } from '../lib/db.js'
+import { addPages, deletePage, getBook, insertPages, listPages, updateBook, updatePage, updatePagesLocation, uid } from '../lib/db.js'
 import { prepareScans } from '../lib/images.js'
 import { deriveCropH } from '../lib/crop.js'
 import { askPermission, folderState, getFolder, syncBook } from '../lib/folder.js'
@@ -16,6 +16,7 @@ import PageEditor from './PageEditor.jsx'
 import PageZoom from './PageZoom.jsx'
 import PhotoZoom from './PhotoZoom.jsx'
 import BookmarksPanel from './BookmarksPanel.jsx'
+import MapLens from './MapLens.jsx'
 import { Confirm, NumberAsk } from './Dialog.jsx'
 
 /*
@@ -57,6 +58,9 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
   const [zoom, setZoom] = useState(null) // страница, открытая крупно (витрина)
   const [photoZoom, setPhotoZoom] = useState(null)
   const [marksOpen, setMarksOpen] = useState(false) // панель закладок
+  const [mapOpen, setMapOpen] = useState(false)
+  const [mapPickRequest, setMapPickRequest] = useState(0)
+  const [mapSectionId, setMapSectionId] = useState(null)
   const [addMenuOpen, setAddMenuOpen] = useState(false)
   const [preload, setPreload] = useState(null) // { done, total } — довозим книжку
   const [renaming, setRenaming] = useState(false)
@@ -97,7 +101,34 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
   // обложка сзади. Если страниц нечётное число, последний лист остаётся
   // с чистым оборотом — как в настоящей книжке.
   const sections = useMemo(() => sectionsFor(book?.bookmarks || [], pages), [book, pages])
+  const currentSection = useMemo(
+    () => sections.find((section) => section.start <= selected && section.end >= selected) || null,
+    [sections, selected],
+  )
+  const mapSection = sections.find((section) => section.id === mapSectionId) || currentSection
+  const mapTarget = mapSection || (pages[selected] ? {
+    id: `page-${pages[selected].id}`,
+    title: `Разворот · стр. ${selected + 1}`,
+    pageId: pages[selected].id,
+    locationName: pages[selected].locationName,
+    lat: pages[selected].lat,
+    lon: pages[selected].lon,
+  } : null)
   const hidden = useMemo(() => hiddenPageIndexes(sections), [sections])
+  const mapLocations = useMemo(() => {
+    const pageLocations = pages.flatMap((page, index) => page.locationName && Number.isFinite(page.lat) && Number.isFinite(page.lon)
+      && !hidden.has(index)
+      ? [{
+          id: `page-${page.id}`,
+          title: `Страница ${index + 1}`,
+          pageId: page.id,
+          locationName: page.locationName,
+          lat: page.lat,
+          lon: page.lon,
+        }]
+      : [])
+    return [...sections.filter((section) => !section.hidden), ...pageLocations]
+  }, [sections, pages, hidden])
   const hiddenKey = [...hidden].join(',')
   const slots = useMemo(() => visibleSlots(pages, hidden), [pages, hidden])
   const visiblePages = useMemo(() => pages.map((_, i) => i).filter((i) => !hidden.has(i)), [pages, hidden])
@@ -735,10 +766,12 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
       setBook((b) => ({ ...b, bookmarks: next }))
       try {
         await updateBook(bookId, { bookmarks: next })
+        return true
       } catch (err) {
         setNotice(`Не удалось сохранить закладки: ${err.message}`)
         const saved = await getBook(bookId)
         if (saved) setBook(saved)
+        return false
       }
     },
     [bookId],
@@ -753,6 +786,34 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
     },
     [pages, hidden, goToPage],
   )
+  const showMapForSection = useCallback((pageId, sectionId) => {
+    goToBookmark(pageId)
+    setMarksOpen(false)
+    setMapSectionId(sectionId)
+    setMapOpen(true)
+    setMapPickRequest((request) => request + 1)
+  }, [goToBookmark])
+  const saveSectionLocation = useCallback(async (location) => {
+    if (mapSection && book) {
+      const next = (book.bookmarks || []).map((bookmark) =>
+        bookmark.id === mapSection.id ? { ...bookmark, ...location } : bookmark,
+      )
+      if (!await saveBookmarks(next)) throw new Error('Не удалось сохранить место. Проверьте уведомление и повторите попытку.')
+      setMapSectionId(null)
+      return
+    }
+    const targets = activePages.map((index) => pages[index]).filter(Boolean)
+    if (!targets.length) throw new Error('На текущем развороте нет страницы для привязки места.')
+    try {
+      await updatePagesLocation(targets.map((page) => page.id), location)
+      setPages((previous) => previous.map((page) => targets.some((target) => target.id === page.id)
+        ? { ...page, ...location }
+        : page))
+    } catch (error) {
+      setNotice(`Не удалось сохранить локацию: ${error.message}`)
+      throw error
+    }
+  }, [activePages, book, mapSection, pages, saveBookmarks])
 
   const saveItems = useCallback(async (pageId, items) => {
     setPages((prev) => prev.map((p) => (p.id === pageId ? { ...p, items } : p)))
@@ -931,6 +992,20 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
           )}
           <div className="book-toolbar">
             <div className="toolbar-group">
+              {pages.length > 0 && (
+                <button
+                  type="button"
+                  className={'tool-button' + (mapOpen ? ' is-active' : '')}
+                  aria-pressed={mapOpen}
+                  onClick={() => {
+                    setMapSectionId(null)
+                    setMapOpen((value) => !value)
+                  }}
+                  title="Показать карту раздела"
+                >
+                  <span>Карта</span>
+                </button>
+              )}
               {EDITOR && (
                 <button
                   className={'tool-button' + (marksOpen ? ' is-active' : '')}
@@ -1214,7 +1289,21 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
           current={selected}
           onChange={saveBookmarks}
           onGo={goToBookmark}
+          onShowMap={showMapForSection}
           onClose={() => setMarksOpen(false)}
+        />
+      )}
+
+      {mapOpen && (
+        <MapLens
+          section={mapTarget}
+          sections={mapLocations}
+          onClose={() => { setMapOpen(false); setMapSectionId(null) }}
+          onGoSection={(pageId) => { setMapSectionId(null); goToBookmark(pageId) }}
+          onSaveLocation={saveSectionLocation}
+          pickRequest={mapPickRequest}
+          editable={EDITOR}
+          targetType={mapSection ? 'section' : 'spread'}
         />
       )}
 
