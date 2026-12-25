@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { addPages, deletePage, getBook, insertPages, listPages, saveMapGroup, updateBook, updatePage, updatePagesLocation, uid } from '../lib/db.js'
+import { addPages, addPageText, deletePage, getBook, insertPages, listPages, saveMapGroup, saveSpreadImage, saveSpreadText, updateBook, updatePage, updatePagesLocation, uid } from '../lib/db.js'
 import { prepareScans } from '../lib/images.js'
 import { deriveCropH } from '../lib/crop.js'
 import { askPermission, folderState, getFolder, syncBook } from '../lib/folder.js'
@@ -18,6 +18,8 @@ import PhotoZoom from './PhotoZoom.jsx'
 import BookmarksPanel from './BookmarksPanel.jsx'
 import MapLens from './MapLens.jsx'
 import MapPlacementEditor from './MapPlacementEditor.jsx'
+import SpreadImages from './SpreadImages.jsx'
+import SpreadText from './SpreadText.jsx'
 import { mapItemFrame, newMapPage } from '../lib/mapPages.js'
 import { Confirm, NumberAsk } from './Dialog.jsx'
 
@@ -56,6 +58,8 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
   const [dropping, setDropping] = useState(false)
   const [selected, setSelected] = useState(0)
   const [editing, setEditing] = useState(null) // индекс страницы, открытой крупно
+  const [editingSpreadImage, setEditingSpreadImage] = useState(null)
+  const [editingSpreadText, setEditingSpreadText] = useState(null)
   const [ask, setAsk] = useState(null)
   const [zoom, setZoom] = useState(null) // страница, открытая крупно (витрина)
   const [photoZoom, setPhotoZoom] = useState(null)
@@ -610,6 +614,73 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
     [bookId, fitItem, goToPage, pages, reload, reportFailed],
   )
 
+  const addImagesToSpread = useCallback(async (files) => {
+    const list = Array.from(files).filter((file) => file.type.startsWith('image/') || /\.hei[cf]$/i.test(file.name || ''))
+    if (!list.length) return
+    try {
+      setImporting({ done: 0, total: list.length })
+      const prepared = await prepareScans(list, (done, total) => setImporting({ done, total }))
+      reportFailed(prepared)
+      if (!prepared.length) return
+      let targets = [leftSlot, rightSlot].flatMap((slot, side) =>
+        slot?.kind === 'page' ? [{ id: slot.page.id, side }] : [])
+      if (!targets.length && visiblePages.length) {
+        const first = visiblePages[0]
+        const turn = Math.floor((slotForPage.get(first) + 1) / 2)
+        targets = [slots[turn * 2 - 1], slots[turn * 2]].flatMap((slot, side) =>
+          slot?.kind === 'page' ? [{ id: slot.page.id, side }] : [])
+        setPendingPage(first)
+      } else if (!targets.length) {
+        const [created] = await addPages(bookId, [{ items: [] }])
+        const fresh = await reload()
+        targets = [{ id: created.id, side: 1 }]
+        setPendingPage(fresh.findIndex((page) => page.id === created.id))
+      }
+      if (targets.some(({ id }) => pages.find((page) => page.id === id)?.map)) {
+        setNotice('Сначала преобразуйте старую страницу карты в объект карты.')
+        return
+      }
+      for (const [index, preparedImage] of prepared.entries()) {
+        const item = fitItem(preparedImage)
+        const offset = Math.min(index * 0.025, 0.15)
+        await saveSpreadImage(targets, { ...item, x: 1 - item.w / 2 + offset, y: item.y + offset, rot: 0 })
+      }
+      await reload()
+    } catch (error) {
+      await reload()
+      setNotice(`Не удалось добавить изображение: ${error.message}`)
+    } finally {
+      setImporting(null)
+    }
+  }, [bookId, fitItem, leftSlot, pages, reload, reportFailed, rightSlot, slotForPage, slots, visiblePages])
+
+  const addTextToSpread = useCallback(async () => {
+    try {
+      let index = activePages.includes(selected) ? selected : activePages.at(-1) ?? visiblePages[0]
+      let page = pages[index]
+      if (!page) {
+        const [created] = await addPages(bookId, [{ items: [] }])
+        const fresh = await reload()
+        index = fresh.findIndex((entry) => entry.id === created.id)
+        page = created
+      }
+      if (page.map) {
+        setNotice('Сначала преобразуйте старую страницу карты в объект карты.')
+        return
+      }
+      const item = { id: uid(), kind: 'text', text: 'Текст', x: 0.12, y: 0.44, w: 0.76, h: 0.12,
+        rot: 0, size: 0.05, align: 'center', color: '#2a241c', font: 'serif', weight: 400 }
+      await addPageText(page.id, item)
+      await reload()
+      setSelected(index)
+      setPendingPage(index)
+      setEditingSpreadImage(null)
+      setEditingSpreadText({ pageId: page.id, id: item.id, initiallyEditing: true })
+    } catch (error) {
+      setNotice(`Не удалось добавить текст: ${error.message}`)
+    }
+  }, [activePages, bookId, pages, reload, selected, visiblePages])
+
   // Половина снимка разворота: рамка во всю страницу, а кадр показывает
   // левую или правую часть фотографии. Две такие страницы, оказавшись рядом,
   // складываются обратно в целый снимок.
@@ -835,7 +906,13 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
     },
     [ensureEditable, openLegacyMap, pages],
   )
-  const openPhotoZoom = useCallback((item) => setPhotoZoom(item), [])
+  const openPhotoZoom = useCallback((item) => {
+    if (EDITOR) {
+      setEditingSpreadText(null)
+      setEditingSpreadImage(item.id)
+    }
+    else setPhotoZoom(item)
+  }, [])
 
   const saveBookmarks = useCallback(
     async (next) => {
@@ -967,10 +1044,10 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
     const slot = e.clientX < rect.left + rect.width / 2 ? leftSlot : rightSlot
     if (slot?.kind === 'page') {
       const page = pages[slot.index]
-      const stagePhotos = [...stageRef.current.querySelectorAll('[data-photo-id]')]
       const pageContent = [...stageRef.current.querySelectorAll('[data-page-id]')]
         .find((element) => element.dataset.pageId === page.id)
       const pageBounds = pageContent?.getBoundingClientRect()
+      const pageItems = [...(pageContent?.querySelectorAll('[data-item-id]') || [])]
       const itemUnderPoint = page?.items?.slice().reverse().find((item) => {
         if (item.kind === 'map') {
           if (!pageBounds || e.clientX < pageBounds.left || e.clientX > pageBounds.right ||
@@ -981,8 +1058,8 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
             e.clientY >= pageBounds.top + frame.y * pageBounds.height &&
             e.clientY <= pageBounds.top + (frame.y + frame.h) * pageBounds.height
         }
-        if (isPageBackgroundImage(item)) return false
-        const element = stagePhotos.find((node) => node.dataset.photoId === item.id)
+        if (!EDITOR && (item.kind === 'text' || isPageBackgroundImage(item))) return false
+        const element = pageItems.find((node) => node.dataset.itemId === item.id)
         if (!element) return false
         const bounds = element.getBoundingClientRect()
         return (
@@ -996,8 +1073,13 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
         openMapPlacement(itemUnderPoint.groupId)
         return
       }
+      if (itemUnderPoint?.kind === 'text' && EDITOR) {
+        setEditingSpreadImage(null)
+        setEditingSpreadText({ pageId: page.id, id: itemUnderPoint.id, initiallyEditing: false })
+        return
+      }
       if (itemUnderPoint && itemUnderPoint.kind !== 'map') {
-        setPhotoZoom(itemUnderPoint)
+        openPhotoZoom(itemUnderPoint)
         return
       }
     }
@@ -1069,10 +1151,22 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
   )
 
   const aspect = book.widthMm / book.heightMm
+  const spreadPages = [leftSlot, rightSlot].flatMap((slot, side) =>
+    slot?.kind === 'page' ? [{ id: slot.page.id, side, page: slot.page }] : [])
+  const textPage = spreadPages.find((entry) => entry.id === editingSpreadText?.pageId)
+  const textItem = textPage?.page.items?.find((item) => item.id === editingSpreadText?.id && item.kind === 'text')
+  const drafts = []
+  for (const { page, side } of spreadPages) {
+    for (const item of page.items || []) {
+      if ((item.spreadDraft || item.id === editingSpreadImage) && !drafts.some((draft) => draft.id === item.id)) {
+        drafts.push({ ...item, x: item.x + side })
+      }
+    }
+  }
 
   return (
     <div
-      className={'book-screen' + (dropping ? ' dropping' : '')}
+      className={'book-screen' + (dropping ? ' dropping' : '') + (EDITOR && drafts.length && !textItem ? ' has-spread-drafts' : '')}
       onDragOver={(e) => {
         e.preventDefault()
         if (EDITOR) setDropping(true)
@@ -1182,8 +1276,8 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
                         }}
                       >
                         <span className="add-illustration"><AddIllustration kind="page" /></span>
-                        <span className="add-card-title">На страницу</span>
-                        <span className="add-card-caption">Добавить снимки</span>
+                        <span className="add-card-title">Изображения</span>
+                        <span className="add-card-caption">Разместить на развороте</span>
                       </button>
                       <button
                         type="button"
@@ -1198,6 +1292,19 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
                         <span className="add-illustration"><AddIllustration kind="spread" /></span>
                         <span className="add-card-title">На разворот</span>
                         <span className="add-card-caption">Одно изображение на две страницы</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="add-card"
+                        disabled={pages.length > 0 && !visiblePages.length}
+                        onClick={() => {
+                          setAddMenuOpen(false)
+                          addTextToSpread()
+                        }}
+                      >
+                        <span className="add-illustration"><AddIllustration kind="text" /></span>
+                        <span className="add-card-title">Текст</span>
+                        <span className="add-card-caption">Добавить подпись на разворот</span>
                       </button>
                       <button
                         type="button"
@@ -1246,7 +1353,7 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
                   hidden
                   disabled={pages.length > 0 && !visiblePages.length}
                   onChange={(e) => {
-                    addImagesToPage(e.target.files, pages.length ? selected : null)
+                    addImagesToSpread(e.target.files)
                     e.target.value = ''
                   }}
                 />
@@ -1302,7 +1409,7 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
                     <button className="btn btn-primary" onClick={() => setAsk({ type: 'blanks' })}>
                       Добавить страницы
                     </button>
-      </div>
+                  </div>
                 )}
               </div>
             ) : !visiblePages.length ? (
@@ -1336,6 +1443,7 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
                       thumbs={!full(i, 'front')}
                       bare={i < from || i > to}
                       onPhotoClick={openPhotoZoom}
+                      activeImageId={editingSpreadText?.id || editingSpreadImage}
                     />
                     <Face
                       slot={slots[i * 2 + 1]}
@@ -1344,6 +1452,7 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
                       thumbs={!full(i, 'back')}
                       bare={i < from || i > to}
                       onPhotoClick={openPhotoZoom}
+                      activeImageId={editingSpreadText?.id || editingSpreadImage}
                     />
                     {marks
                       .filter((m) => m.leaf === i)
@@ -1380,12 +1489,51 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
                 ))}
               </div>
             )}
+            {EDITOR && drafts.length > 0 && !textItem && (
+              <SpreadImages drafts={drafts} pages={spreadPages} aspect={aspect} width={box.w * 2} height={box.h}
+                onSave={async (image, side, remove) => {
+                  const copies = pages.flatMap((page) => (page.items || [])
+                    .filter((item) => item.spreadDraft?.id === image.id)
+                    .map((item) => ({ pageId: page.id, side: item.spreadDraft.side })))
+                  if (copies.some((copy) => !spreadPages.some((page) => page.id === copy.pageId)) ||
+                      (copies.length > 1 && copies.some((copy) =>
+                        spreadPages.find((page) => page.id === copy.pageId)?.side !== copy.side))) {
+                    throw new Error('Страницы изображения больше не находятся на прежнем развороте. Верните их рядом.')
+                  }
+                  const source = pages.find((page) => (page.items || [])
+                    .some((item) => item.id === image.id && !item.spreadDraft))
+                  if (source && !spreadPages.some((page) => page.id === source.id)) {
+                    throw new Error('Страница изображения больше не находится на этом развороте.')
+                  }
+                  await saveSpreadImage(spreadPages, image, side, remove, source?.id)
+                  if (remove) setEditingSpreadImage(null)
+                  else setEditingSpreadImage(image.id)
+                  await reload()
+                }}
+                onDeselect={() => setEditingSpreadImage(null)}
+                onError={(error) => setNotice(`Не удалось сохранить изображение: ${error.message}`)} />
+            )}
+            {EDITOR && textItem && (
+              <SpreadText key={`${textPage.id}:${textItem.id}`} item={textItem} page={textPage}
+                pages={spreadPages} aspect={aspect} width={box.w * 2} height={box.h}
+                initiallyEditing={editingSpreadText.initiallyEditing}
+                onSave={async (item, targetId, remove, front) => {
+                  await saveSpreadText(textPage.id, targetId, item, remove, front)
+                  if (remove) setEditingSpreadText(null)
+                  else if (targetId !== textPage.id) {
+                    setEditingSpreadText({ pageId: targetId, id: item.id, initiallyEditing: false })
+                  }
+                  await reload()
+                }}
+                onClose={() => setEditingSpreadText(null)}
+                onError={(error) => setNotice(`Не удалось сохранить текст: ${error.message}`)} />
+            )}
           </div>
 
           {visiblePages.length > 0 && (
             <p className="stage-hint">
               {EDITOR
-                ? 'Коснитесь страницы, чтобы открыть правку'
+                ? 'Выберите изображение или текст для правки на развороте'
                 : 'Коснитесь страницы или фотографии, чтобы рассмотреть её крупно'}
             </p>
           )}
@@ -1550,7 +1698,7 @@ function labelLength(text, size = 10) {
   return labelCtx.measureText(text || '').width + (text || '').length * size * 0.02
 }
 
-function Face({ slot, side, book, thumbs = false, bare = false, onPhotoClick }) {
+function Face({ slot, side, book, thumbs = false, bare = false, onPhotoClick, activeImageId }) {
   const kind = slot?.kind ?? 'empty'
   const isCover = kind === 'cover' || kind === 'backcover'
   return (
@@ -1564,6 +1712,7 @@ function Face({ slot, side, book, thumbs = false, bare = false, onPhotoClick }) 
           page={slot.page}
           number={slot.number}
           side={side === 'front' ? 'right' : 'left'}
+          activeImageId={activeImageId}
           thumbs={thumbs}
           onPhotoClick={onPhotoClick}
           /* лист стопки может быть повёрнут от зрителя, и «ленивая» загрузка
@@ -1646,6 +1795,11 @@ function AddIllustration({ kind }) {
           <path d="m9 35 9-10 5 5 5-7 4 5m5 7 6-9 5 5 5-7 5 11" />
           <circle className="illustration-fill" cx="24" cy="18" r="2.5" />
           <circle className="illustration-fill" cx="49" cy="18" r="2.5" />
+        </>
+      ) : kind === 'text' ? (
+        <>
+          <path d="M12 12h40M32 12v30M24 42h16" />
+          <path d="M12 12v7M52 12v7" />
         </>
       ) : kind === 'map' ? (
         <>

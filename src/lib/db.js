@@ -1,3 +1,5 @@
+import { spreadImageItems } from './spreadImages.js'
+
 // Локальное хранилище: IndexedDB. Никакого сервера — всё живёт в браузере.
 const DB_NAME = 'sketchbooks'
 const DB_VERSION = 2
@@ -244,6 +246,106 @@ export async function saveMapGroup(pageIds, groupId, value, legacyPageId = null)
     transaction.oncomplete = resolve
     transaction.onerror = () => reject(transaction.error)
     transaction.onabort = () => reject(transaction.error || new Error(missing ? 'Страница не найдена.' : 'Не удалось сохранить карту.'))
+  })
+}
+
+export async function saveSpreadImage(pageIds, image, targetSide = null, remove = false, sourcePageId = null) {
+  const db = await openDB()
+  await new Promise((resolve, reject) => {
+    const transaction = db.transaction('pages', 'readwrite')
+    const store = transaction.objectStore('pages')
+    for (const { id, side } of pageIds) {
+      const request = store.get(id)
+      request.onsuccess = () => {
+        const page = request.result
+        if (!page) {
+          transaction.abort()
+          return
+        }
+        const items = spreadImageItems(page.items, image, side, targetSide, remove, id === sourcePageId)
+        store.put({ ...page, items })
+      }
+    }
+    transaction.oncomplete = resolve
+    transaction.onerror = () => reject(transaction.error)
+    transaction.onabort = () => reject(transaction.error || new Error('Не удалось сохранить изображение: страница не найдена.'))
+  })
+}
+
+export async function saveSpreadText(sourceId, targetId, item, remove = false, front = false) {
+  const db = await openDB()
+  await new Promise((resolve, reject) => {
+    const transaction = db.transaction('pages', 'readwrite')
+    const store = transaction.objectStore('pages')
+    const ids = [...new Set([sourceId, targetId])]
+    const pages = new Map()
+    let failure = 'Не удалось сохранить текст.'
+    for (const id of ids) {
+      const request = store.get(id)
+      request.onsuccess = () => {
+        if (!request.result) {
+          failure = 'Страница текста не найдена.'
+          transaction.abort()
+          return
+        }
+        pages.set(id, request.result)
+        if (pages.size !== ids.length) return
+        const source = pages.get(sourceId)
+        const target = pages.get(targetId)
+        if (!(source.items || []).some((entry) => entry.id === item.id && entry.kind === 'text')) {
+          failure = 'Текст больше не найден на странице.'
+          transaction.abort()
+          return
+        }
+        if (sourceId !== targetId && target.map) {
+          failure = 'На старую страницу карты нельзя перенести текст.'
+          transaction.abort()
+          return
+        }
+        if (sourceId !== targetId && (target.items || []).some((entry) => entry.id === item.id)) {
+          failure = 'На другой странице уже есть элемент с таким идентификатором.'
+          transaction.abort()
+          return
+        }
+        if (sourceId === targetId) {
+          const rest = source.items.filter((entry) => entry.id !== item.id)
+          const items = remove ? rest : front
+            ? [...rest, item]
+            : source.items.map((entry) => entry.id === item.id ? item : entry)
+          store.put({ ...source, items })
+        } else {
+          store.put({ ...source, items: source.items.filter((entry) => entry.id !== item.id) })
+          if (!remove) store.put({ ...target, items: [...(target.items || []), item] })
+        }
+      }
+    }
+    transaction.oncomplete = resolve
+    transaction.onerror = () => reject(transaction.error)
+    transaction.onabort = () => reject(transaction.error || new Error(failure))
+  })
+}
+
+export async function addPageText(pageId, item) {
+  const db = await openDB()
+  await new Promise((resolve, reject) => {
+    const transaction = db.transaction('pages', 'readwrite')
+    const store = transaction.objectStore('pages')
+    let failure = 'Не удалось добавить текст.'
+    const request = store.get(pageId)
+    request.onsuccess = () => {
+      const page = request.result
+      if (!page || page.map || (page.items || []).some((entry) => entry.id === item.id)) {
+        failure = !page ? 'Страница не найдена.' : page.map
+          ? 'На старую страницу карты нельзя добавить текст.'
+          : 'Элемент с таким идентификатором уже существует.'
+        transaction.abort()
+        return
+      }
+      store.put({ ...page, items: [...(page.items || []), item] })
+    }
+    transaction.oncomplete = resolve
+    transaction.onerror = () => reject(transaction.error)
+    transaction.onabort = () => reject(transaction.error || new Error(failure))
   })
 }
 

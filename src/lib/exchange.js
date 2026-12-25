@@ -164,6 +164,7 @@ export async function exportBook(bookId, dirHandle, onProgress) {
         crop: { x: round(c.x), y: round(c.y), w: round(c.w), h: round(c.h) },
         iw: it.iw ?? null,
         ih: it.ih ?? null,
+        ...(it.spreadDraft ? { spreadDraft: it.spreadDraft } : {}),
       })
       onProgress?.(++done, total)
     }
@@ -278,6 +279,7 @@ async function importOne(bookDir, onProgress) {
         crop: entry.crop,
         iw: entry.iw ?? w,
         ih: entry.ih ?? h,
+        ...(entry.spreadDraft ? { spreadDraft: entry.spreadDraft } : {}),
       })
       onProgress?.(++done, total)
     }

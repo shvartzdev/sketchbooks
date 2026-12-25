@@ -68,7 +68,7 @@ export default function PageEditor({
     itemsRef.current = next
     // сразу выделяем верхнюю картинку: иначе кнопки открываются серыми и
     // выглядят сломанными, пока не догадаешься ткнуть в саму картинку
-    setSelected([...next].reverse().find((item) => item.kind !== 'map')?.id ?? null)
+    setSelected([...next].reverse().find((item) => item.kind !== 'map' && !item.spreadDraft)?.id ?? null)
     setCropping(null)
   }, [page.id, page.items])
 
@@ -408,12 +408,15 @@ export default function PageEditor({
                 if (it.kind === 'map') {
                   e.stopPropagation()
                   onEditMap(it.groupId)
+                } else if (it.spreadDraft) {
+                  e.stopPropagation()
+                  onClose()
                 } else onPointerDown(e, it.id, null)
               }}
               onDoubleClick={() => {
                 window.clearTimeout(photoClickTimer.current)
                 photoClickTimer.current = null
-                if (it.kind === 'map') return
+                if (it.kind === 'map' || it.spreadDraft) return
                 if (isText(it)) setEditing(it.id)
                 else setCropping(cropping === it.id ? null : it.id)
               }}
