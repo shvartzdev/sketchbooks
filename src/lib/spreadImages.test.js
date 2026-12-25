@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { fillPage, imageBounds, resizeImage, scaleImage, snapPreview, snapSide, spreadImageItems } from './spreadImages.js'
+import { fillPage, imageBounds, resizeImage, scaleImage, showFullImage, snapPreview, snapSide, spreadImageItems } from './spreadImages.js'
 import { toLocalDelta, toPageDelta } from './geometry.js'
 
 test('snaps only when at least 70 percent overlaps an actual page', () => {
@@ -73,4 +73,36 @@ test('editing or placing an image keeps its layer below existing text', () => {
   assert.deepEqual(placed.map((item) => item.id), ['image', 'text'])
   assert.equal(placed[0].spreadDraft, undefined)
   assert.deepEqual(spreadImageItems(placed, image, 0, null, true, true), [text])
+})
+
+test('bringing an image to the front changes layer order without moving other items', () => {
+  const image = { id: 'image', x: 0.1, y: 0, w: 0.8, h: 1 }
+  const text = { id: 'text', kind: 'text' }
+  const other = { id: 'other', kind: 'text' }
+  const result = spreadImageItems([image, text, other], image, 1, 1, false, true, true)
+  assert.deepEqual(result.map((item) => item.id), ['text', 'other', 'image'])
+  assert.deepEqual(result[2], image)
+  assert.deepEqual(spreadImageItems([text], image, 0, 1, false, false, true), [text])
+  const draft = { ...image, spreadDraft: { id: image.id, side: 0 } }
+  const reordered = spreadImageItems([draft, text], image, 0, null, false, false, true)
+  assert.deepEqual(reordered.map((item) => item.id), ['text', 'image'])
+  assert.equal(reordered[1].spreadDraft.side, 0)
+})
+
+test('showing the full image preserves its centre and aspect without stretching', () => {
+  const item = { x: 1.1, y: 0.2, w: 0.8, h: 0.6, rot: 45, iw: 1600, ih: 900,
+    crop: { x: 0.2, y: 0.1, w: 0.4, h: 0.5 } }
+  const result = showFullImage(item, 0.75)
+  assert.deepEqual(result.crop, { x: 0, y: 0, w: 1, h: 1 })
+  assert.ok(Math.abs(result.w * 0.75 / result.h - 1600 / 900) < 1e-10)
+  assert.ok(Math.abs(result.x + result.w / 2 - (item.x + item.w / 2)) < 1e-10)
+  assert.ok(Math.abs(result.y + result.h / 2 - (item.y + item.h / 2)) < 1e-10)
+  assert.equal(result.rot, 45)
+})
+
+test('showing the full image without stored dimensions derives its original aspect from the crop', () => {
+  const item = { x: 0, y: 0, w: 0.6, h: 0.8, crop: { x: 0.1, y: 0.2, w: 0.5, h: 0.25 } }
+  const result = showFullImage(item, 0.75)
+  assert.ok(Math.abs(result.w * 0.75 / result.h - 0.28125) < 1e-10)
+  assert.deepEqual(result.crop, { x: 0, y: 0, w: 1, h: 1 })
 })
