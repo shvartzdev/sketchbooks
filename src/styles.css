@@ -1063,6 +1063,8 @@ input[type="number"],
   transform: translateX(-50%);
   display: flex;
   align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
   gap: 6px;
   width: max-content;
   max-width: 100%;

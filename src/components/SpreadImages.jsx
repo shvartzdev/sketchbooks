@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import ItemView from './ItemView.jsx'
 import { clampCrop, getCrop, imageAspect } from '../lib/crop.js'
-import { normalizeAngle, toLocalDelta } from '../lib/geometry.js'
-import { resizeImage, scaleImage, snapPreview } from '../lib/spreadImages.js'
+import { angleTo, normalizeAngle, toLocalDelta } from '../lib/geometry.js'
+import { resizeImage, scaleImage, showFullImage, snapPreview } from '../lib/spreadImages.js'
 import { Confirm } from './Dialog.jsx'
 
 export default function SpreadImages({ drafts, pages, aspect, width, height, onSave, onError, onDeselect }) {
@@ -36,10 +36,10 @@ export default function SpreadImages({ drafts, pages, aspect, width, height, onS
     }
   }, [drafts, selected])
 
-  const persist = async (value, target = null, remove = false) => {
+  const persist = async (value, target = null, remove = false, front = false, preserve = false) => {
     setSaving(true)
     try {
-      await onSave(value, target, remove)
+      await onSave(value, target, remove, front, preserve)
       setWorking(null)
       if (remove) {
         setSelected(null)
@@ -60,8 +60,11 @@ export default function SpreadImages({ drafts, pages, aspect, width, height, onS
     if (selected !== item.id) setCropMode(false)
     setWorking(item)
     const rect = layer.current.getBoundingClientRect()
+    const x = (event.clientX - rect.left) / (rect.width / 2)
+    const y = (event.clientY - rect.top) / rect.height
     gesture.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, item, rect, moved: false,
-      crop: selected === item.id && cropMode, corner }
+      crop: selected === item.id && cropMode, corner,
+      angle: angleTo(item.x + item.w / 2, item.y + item.h / 2, x, y, aspect) }
     event.currentTarget.setPointerCapture(event.pointerId)
   }
 
@@ -74,7 +77,13 @@ export default function SpreadImages({ drafts, pages, aspect, width, height, onS
     const dx = (event.clientX - g.x) / (g.rect.width / 2)
     const dy = (event.clientY - g.y) / g.rect.height
     let value
-    if (g.corner) {
+    if (g.corner === 'rotate') {
+      const x = (event.clientX - g.rect.left) / (g.rect.width / 2)
+      const y = (event.clientY - g.rect.top) / g.rect.height
+      let angle = (g.item.rot || 0) + angleTo(g.item.x + g.item.w / 2, g.item.y + g.item.h / 2, x, y, aspect) - g.angle
+      if (event.shiftKey) angle = Math.round(angle / 15) * 15
+      value = { ...g.item, rot: Math.round(normalizeAngle(angle) * 10) / 10 }
+    } else if (g.corner) {
       value = resizeImage(g.item, g.corner, dx, dy, aspect)
     } else if (g.crop) {
       const local = toLocalDelta(dx, dy, g.item.rot, aspect)
@@ -100,21 +109,21 @@ export default function SpreadImages({ drafts, pages, aspect, width, height, onS
     }
     const value = current.current
     const result = g.crop || g.corner ? null : snapPreview(value, aspect, pages.map((page) => page.side))
-    persist(result ? result.image : value, result?.side ?? null)
+    persist(result ? result.image : value, result?.side ?? null, false, false, g.crop || !!g.corner)
   }
 
   const rotate = (delta) => {
     if (!image) return
     const value = { ...image, rot: normalizeAngle((image.rot || 0) + delta) }
     setWorking(value)
-    persist(value)
+    persist(value, null, false, false, true)
   }
 
   const scale = (factor) => {
     if (!image) return
     const value = scaleImage(image, factor)
     setWorking(value)
-    persist(value)
+    persist(value, null, false, false, true)
   }
 
   return (
@@ -130,8 +139,9 @@ export default function SpreadImages({ drafts, pages, aspect, width, height, onS
             onPointerDown={(event) => start(event, item)} onPointerMove={move}
             onPointerUp={end} onPointerCancel={end}>
             <div className="spread-image-clip"><ItemView item={item} /></div>
-            {item.id === selected && ['nw', 'ne', 'sw', 'se'].map((corner) => (
+            {item.id === selected && ['nw', 'ne', 'sw', 'se', 'rotate'].map((corner) => (
               <span key={corner} className={'handle handle-' + corner}
+                title={corner === 'rotate' ? 'Повернуть (Shift — по 15°)' : undefined}
                 onPointerDown={(event) => start(event, item, corner)} />
             ))}
           </div>
@@ -156,7 +166,14 @@ export default function SpreadImages({ drafts, pages, aspect, width, height, onS
           {cropMode && <>
             <button type="button" className="btn" disabled={saving} onClick={() => scale(1 / 1.15)} aria-label="Уменьшить изображение">−</button>
             <button type="button" className="btn" disabled={saving} onClick={() => scale(1.15)} aria-label="Увеличить изображение">+</button>
+            <button type="button" className="btn" disabled={saving} onClick={() => {
+              const value = showFullImage(image, aspect)
+              setWorking(value)
+              persist(value, null, false, false, true)
+            }}>Весь снимок</button>
           </>}
+          <button type="button" className="btn" disabled={saving}
+            onClick={() => persist(image, null, false, true, true)}>На передний план</button>
           <button type="button" className="btn btn-danger" disabled={saving}
             onClick={() => setConfirmDelete(true)}>Убрать</button>
           <button type="button" className="btn" disabled={saving} onClick={() => {

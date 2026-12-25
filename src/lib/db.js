@@ -249,7 +249,7 @@ export async function saveMapGroup(pageIds, groupId, value, legacyPageId = null)
   })
 }
 
-export async function saveSpreadImage(pageIds, image, targetSide = null, remove = false, sourcePageId = null) {
+export async function saveSpreadImage(pageIds, image, targetSide = null, remove = false, sourcePageId = null, front = false) {
   const db = await openDB()
   await new Promise((resolve, reject) => {
     const transaction = db.transaction('pages', 'readwrite')
@@ -262,7 +262,7 @@ export async function saveSpreadImage(pageIds, image, targetSide = null, remove 
           transaction.abort()
           return
         }
-        const items = spreadImageItems(page.items, image, side, targetSide, remove, id === sourcePageId)
+        const items = spreadImageItems(page.items, image, side, targetSide, remove, id === sourcePageId, front)
         store.put({ ...page, items })
       }
     }
