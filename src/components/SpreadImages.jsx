@@ -182,7 +182,7 @@ export default function SpreadImages({ drafts, pages, aspect, width, height, onS
             setCropMode(false)
             onDeselect()
           }}>Готово</button>
-          <span>{cropMode ? 'Двигайте изображение внутри кадра' : 'Перетащите изображение на страницу'}</span>
+          <span>{cropMode ? 'Двигайте изображение внутри кадра' : 'Тяните за углы или перетащите на страницу'}</span>
         </div>
       )}
       {confirmDelete && <Confirm title="Убрать изображение?" text="Изображение исчезнет с разворота."

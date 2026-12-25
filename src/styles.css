@@ -1004,9 +1004,6 @@ input[type="number"],
   position: absolute;
   overflow: hidden;
 }
-.has-spread-drafts .stage .spread-draft-item {
-  visibility: hidden;
-}
 .stage .spread-active-item {
   visibility: hidden;
 }
@@ -1469,13 +1466,6 @@ input[type="number"],
   }
   .add-menu {
     position: static;
-  }
-  .spread-actions {
-    position: static;
-  }
-  .spread-actions .actions-popover {
-    top: calc(100% + 8px);
-    right: 10px;
   }
   .shelf {
     gap: 26px 18px;
