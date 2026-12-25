@@ -81,7 +81,7 @@ function persistRanges(sections, pages) {
 }
 
 /* Закладки книжки — список разделов с диапазонами и настройками стикеров. */
-export default function BookmarksPanel({ bookmarks, pages, current, onChange, onGo, onClose }) {
+export default function BookmarksPanel({ bookmarks, pages, current, onChange, onGo, onShowMap, onClose }) {
   const ref = useRef(null)
   const fresh = useRef(null) // только что заведённая: сразу даём её назвать
 
@@ -220,6 +220,17 @@ export default function BookmarksPanel({ bookmarks, pages, current, onChange, on
                     onChange={(range) => update(b.id, range)}
                   />
                 )}
+                <div className="bookmark-location">
+                  <span>{b.locationName || 'Локация не выбрана'}</span>
+                  <button
+                    type="button"
+                    className="link-btn small"
+                    disabled={b.hidden || b.end < b.start}
+                    onClick={() => onShowMap?.(b.pageId, b.id)}
+                  >
+                    Выбрать на карте
+                  </button>
+                </div>
               </div>
             </li>
           ))}
