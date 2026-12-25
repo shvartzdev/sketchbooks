@@ -136,6 +136,7 @@ function makePages(bookId, items, startOrder) {
     locationName: item.locationName ?? '',
     lat: Number.isFinite(item.lat) ? item.lat : null,
     lon: Number.isFinite(item.lon) ? item.lon : null,
+    ...(item.map ? { map: item.map } : {}),
     note: '',
     createdAt: Date.now(),
   }))
@@ -212,6 +213,37 @@ export async function updatePagesLocation(ids, location) {
     transaction.oncomplete = resolve
     transaction.onerror = () => reject(transaction.error)
     transaction.onabort = () => reject(transaction.error || new Error(missing ? 'Страница не найдена.' : 'Не удалось сохранить локацию.'))
+  })
+}
+
+export async function saveMapGroup(pageIds, groupId, value, legacyPageId = null) {
+  const db = await openDB()
+  await new Promise((resolve, reject) => {
+    const transaction = db.transaction('pages', 'readwrite')
+    const store = transaction.objectStore('pages')
+    let missing = false
+    for (const { id, side } of pageIds) {
+      const request = store.get(id)
+      request.onsuccess = () => {
+        if (!request.result) {
+          missing = true
+          transaction.abort()
+          return
+        }
+        const page = request.result
+        const prior = (page.items || []).find((item) => item.kind === 'map' && item.groupId === groupId)
+        const item = value && { ...value, id: prior?.id || uid(), kind: 'map', groupId, side }
+        const items = !value
+          ? (page.items || []).filter((entry) => entry !== prior)
+          : prior
+            ? page.items.map((entry) => entry === prior ? item : entry)
+            : [...(page.items || []), item]
+        store.put({ ...page, ...(id === legacyPageId ? { map: null } : {}), items })
+      }
+    }
+    transaction.oncomplete = resolve
+    transaction.onerror = () => reject(transaction.error)
+    transaction.onabort = () => reject(transaction.error || new Error(missing ? 'Страница не найдена.' : 'Не удалось сохранить карту.'))
   })
 }
 

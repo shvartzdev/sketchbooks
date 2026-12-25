@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { addPages, deletePage, getBook, insertPages, listPages, updateBook, updatePage, updatePagesLocation, uid } from '../lib/db.js'
+import { addPages, deletePage, getBook, insertPages, listPages, saveMapGroup, updateBook, updatePage, updatePagesLocation, uid } from '../lib/db.js'
 import { prepareScans } from '../lib/images.js'
 import { deriveCropH } from '../lib/crop.js'
 import { askPermission, folderState, getFolder, syncBook } from '../lib/folder.js'
@@ -17,6 +17,8 @@ import PageZoom from './PageZoom.jsx'
 import PhotoZoom from './PhotoZoom.jsx'
 import BookmarksPanel from './BookmarksPanel.jsx'
 import MapLens from './MapLens.jsx'
+import MapPlacementEditor from './MapPlacementEditor.jsx'
+import { mapItemFrame, newMapPage } from '../lib/mapPages.js'
 import { Confirm, NumberAsk } from './Dialog.jsx'
 
 /*
@@ -61,6 +63,7 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
   const [mapOpen, setMapOpen] = useState(false)
   const [mapPickRequest, setMapPickRequest] = useState(0)
   const [mapSectionId, setMapSectionId] = useState(null)
+  const [mapPlacement, setMapPlacement] = useState(null)
   const [addMenuOpen, setAddMenuOpen] = useState(false)
   const [preload, setPreload] = useState(null) // { done, total } — довозим книжку
   const [renaming, setRenaming] = useState(false)
@@ -421,7 +424,7 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
   useEffect(() => {
     const onKey = (e) => {
       if (e.target.matches?.('input, textarea')) return
-      if (editing !== null || ask || zoom !== null || photoZoom !== null)
+      if (editing !== null || mapPlacement !== null || ask || zoom !== null || photoZoom !== null)
         return // модалки разбираются с клавишами сами
       if (e.key === 'Escape') {
         onBack()
@@ -446,7 +449,7 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
       window.removeEventListener('keyup', onKeyUp)
       window.removeEventListener('blur', onBlur)
     }
-  }, [ask, editing, goTo, maxTurn, onBack, photoZoom, step, zoom])
+  }, [ask, editing, goTo, mapPlacement, maxTurn, onBack, photoZoom, step, zoom])
 
   // сообщение само уходит: это уведомление, а не диалог
   useEffect(() => {
@@ -477,6 +480,48 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
     },
     [bookId, reload],
   )
+
+  const addMapPage = useCallback(async () => {
+    try {
+      let targets = [leftSlot, rightSlot].flatMap((slot, side) =>
+        slot?.kind === 'page' ? [{ id: slot.page.id, side }] : [],
+      )
+      if (targets.length < 2) {
+        const lastSection = sections[sections.length - 1]
+        if (lastSection?.hidden && !lastSection.endPageId) {
+          setNotice('Покажите последний раздел, чтобы добавить новый разворот для карты.')
+          return
+        }
+        const canCompleteSpread = targets.length === 1 && targets[0].side === 0 &&
+          targets[0].id === pages[pages.length - 1]?.id
+        const filler = !canCompleteSpread && pages.length % 2 === 0 ? 1 : 0
+        const count = canCompleteSpread ? 1 : filler + 2
+        const created = await addPages(bookId, Array.from({ length: count }, () => ({ items: [] })))
+        const fresh = await reload()
+        const nextHidden = hiddenPageIndexes(sectionsFor(book?.bookmarks || [], fresh))
+        const nextSlots = visibleSlots(fresh, nextHidden)
+        const newPages = canCompleteSpread ? [targets[0].id, created[0].id] : created.slice(filler).map((page) => page.id)
+        targets = newPages.map((id) => {
+          const slot = nextSlots.findIndex((entry) => entry.page?.id === id)
+          if (slot < 0) throw new Error('Новый разворот скрыт. Покажите его в закладках.')
+          return { id, side: slot % 2 === 0 ? 1 : 0 }
+        })
+        if (targets[0].side !== 0 || targets[1].side !== 1) {
+          throw new Error('Не удалось создать две соседние страницы для карты.')
+        }
+        clearTimeout(timers.current[0])
+        setPendingPage(fresh.findIndex((page) => page.id === newPages[0]))
+        setNotice(canCompleteSpread ? 'Добавлена вторая страница разворота.' : 'Для карты добавлен новый разворот.')
+      }
+      setMapPlacement({
+        groupId: uid(),
+        pages: targets,
+        value: { frame: { x: 0, y: 0, w: 1, h: 1 }, map: newMapPage(), locked: false },
+      })
+    } catch (error) {
+      setNotice(`Не удалось добавить карту: ${error.message}`)
+    }
+  }, [book, bookId, leftSlot, pages, reload, rightSlot, sections])
 
   const insertBlanksAfterSpread = useCallback(
     async (count) => {
@@ -531,6 +576,10 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
   // «Добавить изображение» — кладём картинки на выбранную страницу
   const addImagesToPage = useCallback(
     async (files, pageIndex) => {
+      if (pageIndex != null && pages[pageIndex]?.map) {
+        setNotice('На страницу карты нельзя добавить изображения.')
+        return
+      }
       const list = Array.from(files).filter((f) => f.type.startsWith('image/'))
       if (!list.length) return
       setImporting({ done: 0, total: list.length })
@@ -603,6 +652,10 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
   // уходит новыми разворотами в конец.
   const addSpreadImages = useCallback(
     async (files) => {
+      if (activePages.length === 2 && activePages.some((index) => pages[index]?.map)) {
+        setNotice('На разворот с картой нельзя добавить изображение.')
+        return
+      }
       const list = Array.from(files).filter(
         (f) => f.type.startsWith('image/') || /\.hei[cf]$/i.test(f.name || ''),
       )
@@ -652,7 +705,7 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
         setSelected(left)
       }
     },
-    [bookId, halfItem, leftSlot, pages, reload, reportFailed, rightSlot],
+    [activePages, bookId, halfItem, leftSlot, pages, reload, reportFailed, rightSlot],
   )
 
   /* ---------- автосохранение в папку ---------- */
@@ -750,14 +803,37 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
     [fitItem, pages, reload],
   )
 
+  const openLegacyMap = useCallback((i) => {
+    const page = pages[i]
+    const position = slotForPage.get(i)
+    const turn = position == null ? null : Math.floor((position + 1) / 2)
+    const targets = (turn == null ? [] : [slots[turn * 2 - 1], slots[turn * 2]]).flatMap((slot, side) =>
+      slot?.kind === 'page' ? [{ id: slot.page.id, side }] : [],
+    )
+    const target = targets.find((entry) => entry.id === page?.id)
+    if (!target) {
+      setNotice('Откройте страницу карты на развороте, чтобы изменить её.')
+      return
+    }
+    setEditing(null)
+    setMapPlacement({
+      groupId: uid(),
+      pages: targets,
+      existing: true,
+      legacyPageId: page.id,
+      value: { frame: { x: target.side / 2, y: 0, w: 0.5, h: 1 }, map: page.map, locked: false },
+    })
+  }, [pages, slotForPage, slots])
+
   const openEditor = useCallback(
     async (i) => {
       setSelected(i)
       if (!EDITOR) return setZoom(i)
+      if (pages[i]?.map) return openLegacyMap(i)
       await ensureEditable(i)
       setEditing(i)
     },
-    [ensureEditable],
+    [ensureEditable, openLegacyMap, pages],
   )
   const openPhotoZoom = useCallback((item) => setPhotoZoom(item), [])
 
@@ -793,6 +869,32 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
     setMapOpen(true)
     setMapPickRequest((request) => request + 1)
   }, [goToBookmark])
+  const openMapPlacement = useCallback((groupId) => {
+    const targets = [leftSlot, rightSlot].flatMap((slot, side) =>
+      slot?.kind === 'page' ? [{ id: slot.page.id, side }] : [],
+    )
+    const copies = pages.flatMap((page) => (page.items || [])
+      .filter((item) => item.kind === 'map' && item.groupId === groupId)
+      .map((item) => ({ pageId: page.id, item })))
+    if (!copies.length || copies.some((copy) => !targets.some((target) => target.id === copy.pageId))) {
+      setNotice('Страницы карты больше не находятся на одном развороте. Верните их рядом, чтобы изменить карту.')
+      return
+    }
+    const item = copies[0].item
+    if (copies.length > 1 && copies.some((copy) => targets.find((target) => target.id === copy.pageId)?.side !== copy.item.side)) {
+      setNotice('Стороны разворота с картой изменились. Верните страницы на прежние места, чтобы изменить карту.')
+      return
+    }
+    const selectedTargets = targets.filter((target) => copies.some((copy) => copy.pageId === target.id))
+    const sideShift = selectedTargets[0].side - item.side
+    setEditing(null)
+    setMapPlacement({
+      groupId,
+      pages: selectedTargets,
+      existing: true,
+      value: { frame: { ...item.frame, x: item.frame.x + sideShift / 2 }, map: item.map, locked: !!item.locked },
+    })
+  }, [leftSlot, pages, rightSlot])
   const saveSectionLocation = useCallback(async (location) => {
     if (mapSection && book) {
       const next = (book.bookmarks || []).map((bookmark) =>
@@ -856,12 +958,29 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
   // клик по половине разворота: обложку открываем, страницу рассматриваем крупно
   const onStageClick = (e) => {
     if (wasDragged() || !pages.length) return
+    const mapGroup = e.target.closest?.('[data-map-group]')?.dataset.mapGroup
+    if (EDITOR && mapGroup) {
+      openMapPlacement(mapGroup)
+      return
+    }
     const rect = stageRef.current.getBoundingClientRect()
     const slot = e.clientX < rect.left + rect.width / 2 ? leftSlot : rightSlot
     if (slot?.kind === 'page') {
       const page = pages[slot.index]
       const stagePhotos = [...stageRef.current.querySelectorAll('[data-photo-id]')]
-      const photoUnderPoint = page?.items?.slice().reverse().find((item) => {
+      const pageContent = [...stageRef.current.querySelectorAll('[data-page-id]')]
+        .find((element) => element.dataset.pageId === page.id)
+      const pageBounds = pageContent?.getBoundingClientRect()
+      const itemUnderPoint = page?.items?.slice().reverse().find((item) => {
+        if (item.kind === 'map') {
+          if (!pageBounds || e.clientX < pageBounds.left || e.clientX > pageBounds.right ||
+              e.clientY < pageBounds.top || e.clientY > pageBounds.bottom) return false
+          const frame = mapItemFrame(item)
+          return e.clientX >= pageBounds.left + frame.x * pageBounds.width &&
+            e.clientX <= pageBounds.left + (frame.x + frame.w) * pageBounds.width &&
+            e.clientY >= pageBounds.top + frame.y * pageBounds.height &&
+            e.clientY <= pageBounds.top + (frame.y + frame.h) * pageBounds.height
+        }
         if (isPageBackgroundImage(item)) return false
         const element = stagePhotos.find((node) => node.dataset.photoId === item.id)
         if (!element) return false
@@ -873,8 +992,12 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
           e.clientY <= bounds.bottom
         )
       })
-      if (photoUnderPoint) {
-        setPhotoZoom(photoUnderPoint)
+      if (itemUnderPoint?.kind === 'map' && EDITOR) {
+        openMapPlacement(itemUnderPoint.groupId)
+        return
+      }
+      if (itemUnderPoint && itemUnderPoint.kind !== 'map') {
+        setPhotoZoom(itemUnderPoint)
         return
       }
     }
@@ -888,6 +1011,11 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
     if (next === undefined) return
     setSelected(next)
     goToPage(next)
+    if (pages[next]?.map) {
+      setEditing(null)
+      openLegacyMap(next)
+      return
+    }
     await ensureEditable(next)
     setEditing(next)
   }
@@ -1047,7 +1175,7 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
                       <button
                         type="button"
                         className="add-card"
-                        disabled={pages.length > 0 && !visiblePages.length}
+                        disabled={(pages.length > 0 && !visiblePages.length) || !!pages[selected]?.map}
                         onClick={() => {
                           setAddMenuOpen(false)
                           pageFileRef.current?.click()
@@ -1060,7 +1188,8 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
                       <button
                         type="button"
                         className="add-card"
-                        disabled={pages.length > 0 && !visiblePages.length}
+                        disabled={(pages.length > 0 && !visiblePages.length) ||
+                          (activePages.length === 2 && activePages.some((index) => pages[index]?.map))}
                         onClick={() => {
                           setAddMenuOpen(false)
                           spreadFileRef.current?.click()
@@ -1081,6 +1210,19 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
                         <span className="add-illustration"><AddIllustration kind="stack" /></span>
                         <span className="add-card-title">Пустые страницы</span>
                         <span className="add-card-caption">Создать листы для заполнения</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="add-card"
+                        disabled={pages.length > 0 && !visiblePages.length}
+                        onClick={() => {
+                          setAddMenuOpen(false)
+                          addMapPage()
+                        }}
+                      >
+                        <span className="add-illustration"><AddIllustration kind="map" /></span>
+                        <span className="add-card-title">Карта</span>
+                        <span className="add-card-caption">Разместить на странице или развороте</span>
                       </button>
                     </div>
                     <button
@@ -1327,6 +1469,20 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
 
       {photoZoom && <PhotoZoom item={photoZoom} onClose={() => setPhotoZoom(null)} />}
 
+      {mapPlacement && (
+        <MapPlacementEditor
+          placement={mapPlacement}
+          pages={pages}
+          aspect={aspect}
+          onClose={() => setMapPlacement(null)}
+          onSave={async (value) => {
+            await saveMapGroup(mapPlacement.pages, mapPlacement.groupId, value, mapPlacement.legacyPageId)
+            await reload()
+            setMapPlacement(null)
+          }}
+        />
+      )}
+
       {editing !== null && pages[editing] && (
         <PageEditor
           page={pages[editing]}
@@ -1340,6 +1496,7 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
           onClose={() => setEditing(null)}
           onChange={saveItems}
           onAddImage={(files) => addImagesToPage(files, editing)}
+          onEditMap={openMapPlacement}
         />
       )}
 
@@ -1489,6 +1646,12 @@ function AddIllustration({ kind }) {
           <path d="m9 35 9-10 5 5 5-7 4 5m5 7 6-9 5 5 5-7 5 11" />
           <circle className="illustration-fill" cx="24" cy="18" r="2.5" />
           <circle className="illustration-fill" cx="49" cy="18" r="2.5" />
+        </>
+      ) : kind === 'map' ? (
+        <>
+          <path d="m6 11 17-5 18 5 17-5v35l-17 5-18-5-17 5zM23 6v35M41 11v35" />
+          <circle cx="32" cy="23" r="4" />
+          <path d="M32 27v6" />
         </>
       ) : (
         <>

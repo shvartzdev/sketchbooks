@@ -37,7 +37,6 @@ export function slugify(title) {
 
 // Старые страницы держат скан подложкой — на экспорте показываем его обычной картинкой.
 function itemsOf(page) {
-  if (page.items?.length) return page.items
   if (page.blob) {
     return [
       {
@@ -53,9 +52,10 @@ function itemsOf(page) {
         iw: page.w,
         ih: page.h,
       },
+      ...(page.items || []),
     ]
   }
-  return []
+  return page.items || []
 }
 
 async function writeFile(dir, name, blob) {
@@ -121,6 +121,10 @@ export async function exportBook(bookId, dirHandle, onProgress) {
   for (const page of pages) {
     const items = []
     for (const it of itemsOf(page)) {
+      if (it.kind === 'map') {
+        items.push({ ...it })
+        continue
+      }
       // Подпись — это текст, а не файл: она целиком живёт в book.json.
       if (it.kind === 'text') {
         items.push({
@@ -169,6 +173,7 @@ export async function exportBook(bookId, dirHandle, onProgress) {
       ...(page.locationName ? { locationName: page.locationName } : {}),
       ...(Number.isFinite(page.lat) ? { lat: round(page.lat, 6) } : {}),
       ...(Number.isFinite(page.lon) ? { lon: round(page.lon, 6) } : {}),
+      ...(page.map ? { map: page.map } : {}),
     })
   }
 
@@ -192,7 +197,7 @@ export async function exportBook(bookId, dirHandle, onProgress) {
 
   // подчищаем картинки удалённых страниц, чтобы репозиторий не пух
   const used = new Set(
-    manifest.pages.flatMap((p) => p.items.filter((i) => i.kind !== 'text').map((i) => `${i.id}.jpg`)),
+    manifest.pages.flatMap((p) => p.items.filter((i) => i.kind !== 'text' && i.kind !== 'map').map((i) => `${i.id}.jpg`)),
   )
   if (manifest.cover) used.add(manifest.cover.split('/').pop())
   let removed = 0
@@ -254,7 +259,7 @@ async function importOne(bookDir, onProgress) {
   for (const page of manifest.pages) {
     const items = []
     for (const entry of page.items || []) {
-      if (entry.kind === 'text') {
+      if (entry.kind === 'text' || entry.kind === 'map') {
         items.push({ ...entry })
         continue
       }
@@ -281,6 +286,7 @@ async function importOne(bookDir, onProgress) {
       locationName: page.locationName ?? '',
       lat: Number.isFinite(page.lat) ? page.lat : null,
       lon: Number.isFinite(page.lon) ? page.lon : null,
+      ...(page.map ? { map: page.map } : {}),
     })
   }
 

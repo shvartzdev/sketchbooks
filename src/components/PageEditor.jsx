@@ -6,6 +6,8 @@ import ItemView from './ItemView.jsx'
 import { isPageBackgroundImage, TextBlock } from './PageContent.jsx'
 import PhotoZoom from './PhotoZoom.jsx'
 import { uid } from '../lib/db.js'
+import MapPage from './MapPage.jsx'
+import { mapIntersectsPage, mapItemFrame } from '../lib/mapPages.js'
 
 /*
  * Крупный просмотр страницы, он же сборка коллажа.
@@ -38,6 +40,7 @@ export default function PageEditor({
   onClose,
   onChange,
   onAddImage,
+  onEditMap,
   busy,
 }) {
   const [items, setItems] = useState(page.items || [])
@@ -65,7 +68,7 @@ export default function PageEditor({
     itemsRef.current = next
     // сразу выделяем верхнюю картинку: иначе кнопки открываются серыми и
     // выглядят сломанными, пока не догадаешься ткнуть в саму картинку
-    setSelected(next.length ? next[next.length - 1].id : null)
+    setSelected([...next].reverse().find((item) => item.kind !== 'map')?.id ?? null)
     setCropping(null)
   }, [page.id, page.items])
 
@@ -384,7 +387,9 @@ export default function PageEditor({
             <img className="page-scan" src={blobUrl(page.blob)} alt="" draggable={false} />
           )}
 
-          {items.map((it) => (
+          {items.filter((it) => it.kind !== 'map' || mapIntersectsPage(it)).map((it) => {
+            const frame = it.kind === 'map' ? mapItemFrame(it) : it
+            return (
             <div
               key={it.id}
               className={
@@ -393,16 +398,22 @@ export default function PageEditor({
                 (cropping === it.id ? ' edit-item-crop' : '')
               }
               style={{
-                left: `${it.x * 100}%`,
-                top: `${it.y * 100}%`,
-                width: `${it.w * 100}%`,
-                height: `${it.h * 100}%`,
+                left: `${frame.x * 100}%`,
+                top: `${frame.y * 100}%`,
+                width: `${frame.w * 100}%`,
+                height: `${frame.h * 100}%`,
                 transform: it.rot ? `rotate(${it.rot}deg)` : undefined,
               }}
-              onPointerDown={(e) => onPointerDown(e, it.id, null)}
+              onPointerDown={(e) => {
+                if (it.kind === 'map') {
+                  e.stopPropagation()
+                  onEditMap(it.groupId)
+                } else onPointerDown(e, it.id, null)
+              }}
               onDoubleClick={() => {
                 window.clearTimeout(photoClickTimer.current)
                 photoClickTimer.current = null
+                if (it.kind === 'map') return
                 if (isText(it)) setEditing(it.id)
                 else setCropping(cropping === it.id ? null : it.id)
               }}
@@ -410,7 +421,9 @@ export default function PageEditor({
               {/* обрезка живёт во внутреннем слое: иначе overflow рамки
                   срезал бы ручки, которые торчат наружу */}
               <div className="edit-clip">
-                {isText(it) ? (
+                {it.kind === 'map' ? (
+                  <MapPage config={it.map} />
+                ) : isText(it) ? (
                   editing === it.id ? (
                     <textarea
                       className={'edit-text page-text-' + (it.font || 'serif')}
@@ -463,7 +476,7 @@ export default function PageEditor({
                 </>
               )}
             </div>
-          ))}
+          )})}
 
           {items.length === 0 && !page.blob && (
             <p className="editor-hint muted">

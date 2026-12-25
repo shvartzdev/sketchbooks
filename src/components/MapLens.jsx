@@ -112,6 +112,7 @@ export default function MapLens({ section, sections, onClose, onGoSection, onSav
       section?.lat != null && section?.lon != null ? 7 : 3,
     )
     map.current = instance
+    instance.attributionControl.setPrefix(false)
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
       attribution: '&copy; OpenStreetMap',

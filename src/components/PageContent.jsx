@@ -1,6 +1,8 @@
 import { memo } from 'react'
 import { blobUrl } from '../lib/images.js'
 import ItemView from './ItemView.jsx'
+import MapPage from './MapPage.jsx'
+import { mapIntersectsPage, mapItemFrame } from '../lib/mapPages.js'
 
 /*
  * Содержимое одной страницы: картинки и подписи. Координаты — доли от размера
@@ -24,7 +26,8 @@ function PageContent({
   const pick = (full, small) => (thumbs ? small || full : full)
 
   return (
-    <div className="page-content">
+    <div className="page-content" data-page-id={page.id}>
+      {page.map && <MapPage config={page.map} thumbs={thumbs} />}
       {page.blob && (
         <img
           className="page-scan"
@@ -36,21 +39,24 @@ function PageContent({
         />
       )}
       {items.map((it) => {
+        if (it.kind === 'map' && !mapIntersectsPage(it)) return null
+        const frame = it.kind === 'map' ? mapItemFrame(it) : it
         const zoomable =
-          it.kind !== 'text' && Boolean(onPhotoClick) && !isPageBackgroundImage(it)
+          it.kind !== 'text' && it.kind !== 'map' && Boolean(onPhotoClick) && !isPageBackgroundImage(it)
         const ItemContainer = zoomable ? 'button' : 'div'
         return (
           <ItemContainer
             key={it.id}
             className={'page-item' + (zoomable ? ' page-item-zoomable' : '')}
             style={{
-              left: `${it.x * 100}%`,
-              top: `${it.y * 100}%`,
-              width: `${it.w * 100}%`,
-              height: `${it.h * 100}%`,
+              left: `${frame.x * 100}%`,
+              top: `${frame.y * 100}%`,
+              width: `${frame.w * 100}%`,
+              height: `${frame.h * 100}%`,
               transform: it.rot ? `rotate(${it.rot}deg)` : undefined,
             }}
-            data-photo-id={it.kind === 'text' ? undefined : it.id}
+            data-photo-id={it.kind === 'text' || it.kind === 'map' ? undefined : it.id}
+            data-map-group={it.kind === 'map' ? it.groupId : undefined}
             {...(zoomable
               ? {
                   type: 'button',
@@ -62,7 +68,9 @@ function PageContent({
                 }
               : {})}
           >
-            {it.kind === 'text' ? (
+            {it.kind === 'map' ? (
+              <MapPage config={it.map} thumbs={thumbs} />
+            ) : it.kind === 'text' ? (
               <TextBlock item={it} />
             ) : (
               <ItemView item={it} thumbs={thumbs} eager={eager} />
@@ -107,7 +115,7 @@ export default memo(PageContent)
 // Полноформатная картинка — это сама страница, а не отдельное фото поверх неё.
 export function isPageBackgroundImage(item) {
   return (
-    item.kind !== 'text' &&
+    item.kind !== 'text' && item.kind !== 'map' &&
     !item.rot &&
     Math.abs(item.x ?? 0) <= 0.02 &&
     Math.abs(item.y ?? 0) <= 0.02 &&
