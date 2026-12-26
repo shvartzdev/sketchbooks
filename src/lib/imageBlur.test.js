@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { blurRegionToPixels, strongBlurRadius } from './imageBlur.js'
+import { blurRadius, blurRegionToPixels } from './imageBlur.js'
 
 test('blur selection maps normalized coordinates to the source image', () => {
   assert.deepEqual(blurRegionToPixels({ x: 0.25, y: 0.5, w: 0.25, h: 0.25 }, 400, 200), {
@@ -19,7 +19,9 @@ test('blur selection rejects empty and non-intersecting regions', () => {
   assert.throws(() => blurRegionToPixels({ x: 1.1, y: 0, w: 0.2, h: 0.2 }, 100, 100), /за границами/)
 })
 
-test('blur strength scales with image resolution and remains strong on small scans', () => {
-  assert.ok(strongBlurRadius(2400, 1600) > strongBlurRadius(600, 400))
-  assert.ok(strongBlurRadius(600, 400) >= 12)
+test('blur preserves visible text lines while scaling with image resolution', () => {
+  assert.equal(blurRadius(600, 400), 4)
+  assert.equal(blurRadius(1200, 800), 8)
+  assert.equal(blurRadius(2400, 1600), 16)
+  assert.equal(blurRadius(6000, 4000), 24)
 })

@@ -15,11 +15,11 @@ export function blurRegionToPixels(region, width, height) {
   return { x: left, y: top, w: right - left, h: bottom - top }
 }
 
-export function strongBlurRadius(width, height) {
+export function blurRadius(width, height) {
   if (!Number.isFinite(width) || width < 1 || !Number.isFinite(height) || height < 1) {
     throw new Error('Некорректный размер изображения.')
   }
-  return Math.max(12, Math.min(56, Math.round(Math.min(width, height) * 0.035)))
+  return Math.max(4, Math.min(24, Math.round(Math.min(width, height) * 0.01)))
 }
 
 export async function blurImageRegions(source, regions) {
@@ -32,7 +32,7 @@ export async function blurImageRegions(source, regions) {
   try {
     const { width, height } = bitmap
     const areas = regions.map((region) => blurRegionToPixels(region, width, height))
-    const radius = strongBlurRadius(width, height)
+    const radius = blurRadius(width, height)
     canvas.width = width
     canvas.height = height
     blurredCanvas.width = width
