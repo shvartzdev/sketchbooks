@@ -40,8 +40,5 @@ export function mapIntersectsPage(item) {
 export async function loadMapRoute(routeId, baseUrl, options) {
   const data = await loadRoutesData(baseUrl, options)
   const points = routeStops(data, routeId)
-  if (!points.some((point) => Number.isFinite(point.lat) && Number.isFinite(point.lon))) {
-    throw new Error('В маршруте нет точек.')
-  }
   return points.filter((point) => Number.isFinite(point.lat) && Number.isFinite(point.lon))
 }

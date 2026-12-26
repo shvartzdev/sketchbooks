@@ -31,9 +31,8 @@ test('route loading reads ordered points and reports missing routes', async () =
   const originalFetch = globalThis.fetch
   const routes = {
     version: 1,
-    locations: [{ id: 'a', name: 'A', lat: 1, lon: 2 }],
-    routes: [{ id: 'moscow-vladivostok', title: 'Route', points: [
-      { id: 'point-a', locationId: 'a' },
+    routes: [{ id: 'moscow-vladivostok', title: 'Route', locations: [
+      { id: 'point-a', name: 'A', lat: 1, lon: 2 },
     ] }],
   }
   try {
@@ -42,11 +41,21 @@ test('route loading reads ordered points and reports missing routes', async () =
       status: 200,
       json: async () => routes,
     })
+
     assert.deepEqual(
       await loadMapRoute('moscow-vladivostok', '/', { editor: false }),
-      [{ id: 'point-a', locationId: 'a', name: 'A', lat: 1, lon: 2, n: 1 }],
+      [{ id: 'point-a', name: 'A', lat: 1, lon: 2, n: 1 }],
     )
     await assert.rejects(loadMapRoute('unknown', '/', { editor: false }), /недоступен/)
+    globalThis.fetch = async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        version: 1,
+        routes: [{ id: 'empty', title: 'Empty', locations: [] }],
+      }),
+    })
+    assert.deepEqual(await loadMapRoute('empty', '/', { editor: false }), [])
     globalThis.fetch = async (url) => url === '/data/routes.json'
       ? { ok: false, status: 404 }
       : { ok: true, status: 200, json: async () => [{ name: 'Legacy', lat: 3, lon: 4 }] }

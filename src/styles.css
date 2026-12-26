@@ -2884,25 +2884,6 @@ input[type="number"],
   margin: 0 auto;
   padding: 0 20px 18px;
 }
-.route-manager-tabs {
-  display: flex;
-  justify-content: center;
-  gap: 22px;
-  padding: 4px 0 14px;
-}
-.route-manager-tabs button {
-  padding: 5px 2px;
-  border: 0;
-  border-bottom: 1px solid transparent;
-  background: none;
-  color: var(--muted);
-  cursor: pointer;
-  font: inherit;
-}
-.route-manager-tabs button.is-active {
-  border-bottom-color: var(--accent);
-  color: var(--text);
-}
 .route-manager-message {
   flex: none;
   margin: 0 0 10px;
@@ -2934,10 +2915,6 @@ input[type="number"],
 .route-manager-list > .btn {
   flex: none;
   align-self: stretch;
-}
-.route-manager-search {
-  flex: none;
-  width: 100%;
 }
 .route-manager-card {
   display: flex;
@@ -2975,8 +2952,7 @@ input[type="number"],
   justify-content: space-between;
   gap: 14px;
 }
-.route-manager-heading label,
-.route-manager-form label {
+.route-manager-heading label {
   display: grid;
   flex: 1;
   gap: 6px;
@@ -3048,28 +3024,48 @@ input[type="number"],
   opacity: 0.35;
   cursor: default;
 }
-.route-manager-add-point,
-.route-manager-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-.route-manager-add-point select {
-  flex: 1;
-}
-.route-manager-form {
+.route-manager-map-field {
   display: grid;
-  max-width: 560px;
-  gap: 14px;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
 }
-.route-manager-form h2 {
+.route-manager-map-field label {
+  display: grid;
+  max-width: 420px;
+  gap: 6px;
+}
+.route-manager-map-field .route-manager-help {
   margin: 0;
 }
-.route-manager-coordinates {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
+.route-manager-location-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.route-manager-map-wrap {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+.route-manager-map {
+  width: 100%;
+  height: 250px;
+  background: #dfe7df;
+}
+.route-manager-map-error {
+  position: absolute;
+  z-index: 500;
+  right: 8px;
+  bottom: 8px;
+  left: 8px;
+  margin: 0;
+  padding: 7px 9px;
+  border-radius: 7px;
+  background: rgba(23, 25, 30, 0.92);
+  color: var(--text);
+  font-size: 11px;
 }
 .route-manager-footer {
   display: flex;
@@ -3078,6 +3074,9 @@ input[type="number"],
   justify-content: space-between;
   gap: 12px;
   padding-top: 12px;
+}
+.route-manager-footer-error {
+  color: var(--danger);
 }
 .route-manager-empty {
   display: grid;
@@ -3114,8 +3113,7 @@ input[type="number"],
     overflow-y: hidden;
   }
   .route-manager-list > .btn,
-  .route-manager-card,
-  .route-manager-search {
+  .route-manager-card {
     width: min(210px, 65vw);
   }
   .route-manager-list > .btn,
@@ -3138,5 +3136,8 @@ input[type="number"],
   }
   .route-manager-points li {
     gap: 5px;
+  }
+  .route-manager-map {
+    height: 210px;
   }
 }
