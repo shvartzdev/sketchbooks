@@ -19,7 +19,7 @@ export function blurRadius(width, height) {
   if (!Number.isFinite(width) || width < 1 || !Number.isFinite(height) || height < 1) {
     throw new Error('Некорректный размер изображения.')
   }
-  return Math.max(4, Math.min(24, Math.round(Math.min(width, height) * 0.01)))
+  return Math.max(8, Math.min(32, Math.round(Math.min(width, height) * 0.025)))
 }
 
 export async function blurImageRegions(source, regions) {

@@ -20,8 +20,8 @@ test('blur selection rejects empty and non-intersecting regions', () => {
 })
 
 test('blur preserves visible text lines while scaling with image resolution', () => {
-  assert.equal(blurRadius(600, 400), 4)
-  assert.equal(blurRadius(1200, 800), 8)
-  assert.equal(blurRadius(2400, 1600), 16)
-  assert.equal(blurRadius(6000, 4000), 24)
+  assert.equal(blurRadius(600, 400), 10)
+  assert.equal(blurRadius(1200, 800), 20)
+  assert.equal(blurRadius(2400, 1600), 32)
+  assert.equal(blurRadius(6000, 4000), 32)
 })
