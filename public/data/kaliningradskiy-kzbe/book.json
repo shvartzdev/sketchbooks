@@ -9,7 +9,7 @@
   "shelf": 0,
   "order": 1,
   "createdAt": 1797505563370,
-  "updatedAt": 1797525374411,
+  "updatedAt": 1798218616775,
   "pages": [
     {
       "id": "qd1xn0vbmxrgehsb",
@@ -3189,42 +3189,60 @@
       "title": "Калининград",
       "color": "#86b59c",
       "page": 15,
-      "endPage": 33
+      "endPage": 33,
+      "locationName": "клд",
+      "lat": 54.71131922589791,
+      "lon": 20.509497526454822
     },
     {
       "id": "ali3sc1imubhus1h",
       "title": "Пионерский",
       "color": "#6f9ec8",
       "page": 34,
-      "endPage": 65
+      "endPage": 65,
+      "locationName": "Пионерский",
+      "lat": 54.950126230674314,
+      "lon": 20.227945193186617
     },
     {
       "id": "skf2ishwmubhuzrl",
       "title": "Светлогорск",
       "color": "#b99ad6",
       "page": 66,
-      "endPage": 73
+      "endPage": 73,
+      "locationName": "Светлогорск",
+      "lat": 54.94179071888377,
+      "lon": 20.154785033137593
     },
     {
       "id": "jfm9nrhomubhucp6",
       "title": "Львицы",
       "color": "#86b59c",
       "page": 74,
-      "endPage": 91
+      "endPage": 91,
+      "locationName": "Антиквариат в астрономической крепости",
+      "lat": 54.71039484058413,
+      "lon": 20.517688717731005
     },
     {
       "id": "sbecgke3mvp2rm61",
       "title": "Зоопарк",
       "color": "#e07a5f",
       "page": 92,
-      "endPage": 109
+      "endPage": 109,
+      "locationName": "Зоопарк",
+      "lat": 54.723014635771904,
+      "lon": 20.48719374450025
     },
     {
       "id": "wzn3aa20mvp2r910",
       "title": "Музей мирового океана",
       "color": "#e8b84a",
       "page": 110,
-      "endPage": 139
+      "endPage": 139,
+      "locationName": "Музей Мирового океана",
+      "lat": 54.70669159873713,
+      "lon": 20.497875647533753
     }
   ]
 }

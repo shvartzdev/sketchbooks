@@ -1,0 +1,607 @@
+{
+  "format": "sketchbook/1",
+  "title": "Владивостокский",
+  "widthMm": 210,
+  "heightMm": 148,
+  "coverColor": "#2f3640",
+  "year": "2027",
+  "cover": null,
+  "shelf": 0,
+  "order": 0,
+  "createdAt": 1798218654397,
+  "updatedAt": 1798324302870,
+  "pages": [
+    {
+      "id": "d4c1f4y6my38yk5d",
+      "items": []
+    },
+    {
+      "id": "ri2pp2lsmy3ep5fd",
+      "items": [
+        {
+          "id": "brqfkapcmy3esbco",
+          "file": "images/brqfkapcmy3esbco.jpg",
+          "thumb": "thumbs/brqfkapcmy3esbco.jpg",
+          "x": 0.14762,
+          "y": -0.20946,
+          "w": 0.70476,
+          "h": 1.41892,
+          "rot": 270,
+          "crop": {
+            "x": 0,
+            "y": 0.01794,
+            "w": 1,
+            "h": 0.96411
+          },
+          "iw": 920,
+          "ih": 1354
+        }
+      ]
+    },
+    {
+      "id": "yf19q25ymy3ep5fd",
+      "items": [
+        {
+          "id": "ca91q09kmy3eshge",
+          "file": "images/ca91q09kmy3eshge.jpg",
+          "thumb": "thumbs/ca91q09kmy3eshge.jpg",
+          "x": 0.14762,
+          "y": -0.20946,
+          "w": 0.70476,
+          "h": 1.41892,
+          "rot": 270,
+          "crop": {
+            "x": 0.00553,
+            "y": 0,
+            "w": 0.98894,
+            "h": 1
+          },
+          "iw": 868,
+          "ih": 1218
+        }
+      ]
+    },
+    {
+      "id": "tdz6i3ucmy3ep5fd",
+      "items": [
+        {
+          "id": "44ytdb6amy3eso6c",
+          "file": "images/44ytdb6amy3eso6c.jpg",
+          "thumb": "thumbs/44ytdb6amy3eso6c.jpg",
+          "x": 0.14762,
+          "y": -0.20946,
+          "w": 0.70476,
+          "h": 1.41892,
+          "rot": 270,
+          "crop": {
+            "x": 0,
+            "y": 0.01646,
+            "w": 1,
+            "h": 0.96707
+          },
+          "iw": 946,
+          "ih": 1388
+        }
+      ]
+    },
+    {
+      "id": "a4g9dzzumy3ep5fd",
+      "items": [
+        {
+          "id": "62gh0achmy3eswjf",
+          "file": "images/62gh0achmy3eswjf.jpg",
+          "thumb": "thumbs/62gh0achmy3eswjf.jpg",
+          "x": 0.14762,
+          "y": -0.20946,
+          "w": 0.70476,
+          "h": 1.41892,
+          "rot": 270,
+          "crop": {
+            "x": 0.00753,
+            "y": 0,
+            "w": 0.98495,
+            "h": 1
+          },
+          "iw": 820,
+          "ih": 1146
+        }
+      ]
+    },
+    {
+      "id": "gtxu07hbmy3et2hk",
+      "items": [
+        {
+          "id": "owm987ojmy3eta7n",
+          "file": "images/owm987ojmy3eta7n.jpg",
+          "thumb": "thumbs/owm987ojmy3eta7n.jpg",
+          "x": 0.14762,
+          "y": -0.20946,
+          "w": 0.70476,
+          "h": 1.41892,
+          "rot": 270,
+          "crop": {
+            "x": 0,
+            "y": 0.0226,
+            "w": 1,
+            "h": 0.95481
+          },
+          "iw": 790,
+          "ih": 1174
+        }
+      ]
+    },
+    {
+      "id": "ogvi6atimy3et2hk",
+      "items": [
+        {
+          "id": "f4fd5287my3etexp",
+          "file": "images/f4fd5287my3etexp.jpg",
+          "thumb": "thumbs/f4fd5287my3etexp.jpg",
+          "x": 0.14762,
+          "y": -0.20946,
+          "w": 0.70476,
+          "h": 1.41892,
+          "rot": 270,
+          "crop": {
+            "x": 0.0125,
+            "y": 0,
+            "w": 0.97501,
+            "h": 1
+          },
+          "iw": 798,
+          "ih": 1104
+        }
+      ]
+    },
+    {
+      "id": "l5egbq40my38yk5d",
+      "items": [
+        {
+          "id": "s33ejrfxmy3b39p3",
+          "file": "images/s33ejrfxmy3b39p3.jpg",
+          "thumb": "thumbs/s33ejrfxmy3b39p3.jpg",
+          "x": 0.14762,
+          "y": -0.20946,
+          "w": 0.70476,
+          "h": 1.41892,
+          "rot": 270,
+          "crop": {
+            "x": 0,
+            "y": 0.02179,
+            "w": 1,
+            "h": 0.95641
+          },
+          "iw": 670,
+          "ih": 994
+        }
+      ]
+    },
+    {
+      "id": "ygyj43svmy38yk5d",
+      "items": [
+        {
+          "id": "aqynsiskmy3b3oeg",
+          "file": "images/aqynsiskmy3b3oeg.jpg",
+          "thumb": "thumbs/aqynsiskmy3b3oeg.jpg",
+          "x": 0.14762,
+          "y": -0.20946,
+          "w": 0.70476,
+          "h": 1.41892,
+          "rot": 270,
+          "crop": {
+            "x": 0,
+            "y": 0.00155,
+            "w": 1,
+            "h": 0.99689
+          },
+          "iw": 874,
+          "ih": 1244
+        }
+      ]
+    },
+    {
+      "id": "o50m9v66my38yk5d",
+      "items": [
+        {
+          "id": "j9cn4k29my3b41de",
+          "file": "images/j9cn4k29my3b41de.jpg",
+          "thumb": "thumbs/j9cn4k29my3b41de.jpg",
+          "x": 0.14762,
+          "y": -0.20946,
+          "w": 0.70476,
+          "h": 1.41892,
+          "rot": 270,
+          "crop": {
+            "x": 0,
+            "y": 0.00135,
+            "w": 1,
+            "h": 0.9973
+          },
+          "iw": 738,
+          "ih": 1050
+        }
+      ]
+    },
+    {
+      "id": "k1i82epkmy38yk5d",
+      "items": [
+        {
+          "id": "icfxcaphmy3b4a3x",
+          "file": "images/icfxcaphmy3b4a3x.jpg",
+          "thumb": "thumbs/icfxcaphmy3b4a3x.jpg",
+          "x": 0.14762,
+          "y": -0.20946,
+          "w": 0.70476,
+          "h": 1.41892,
+          "rot": 270,
+          "crop": {
+            "x": 0.00857,
+            "y": 0,
+            "w": 0.98286,
+            "h": 1
+          },
+          "iw": 740,
+          "ih": 1032
+        }
+      ]
+    },
+    {
+      "id": "uxz2oosfmy38yk5d",
+      "items": [
+        {
+          "id": "s8vgrgenmy3b4jln",
+          "file": "images/s8vgrgenmy3b4jln.jpg",
+          "thumb": "thumbs/s8vgrgenmy3b4jln.jpg",
+          "x": 0.14762,
+          "y": -0.20946,
+          "w": 0.70476,
+          "h": 1.41892,
+          "rot": 270,
+          "crop": {
+            "x": 0.00569,
+            "y": 0,
+            "w": 0.98862,
+            "h": 1
+          },
+          "iw": 720,
+          "ih": 1010
+        }
+      ]
+    },
+    {
+      "id": "g5eu3a2bmy38yk5d",
+      "items": [
+        {
+          "id": "t4ttm2aomy3ety3r",
+          "file": "images/t4ttm2aomy3ety3r.jpg",
+          "thumb": "thumbs/t4ttm2aomy3ety3r.jpg",
+          "x": 0.14762,
+          "y": -0.20946,
+          "w": 0.70476,
+          "h": 1.41892,
+          "rot": 270,
+          "crop": {
+            "x": 0,
+            "y": 0.01085,
+            "w": 1,
+            "h": 0.97831
+          },
+          "iw": 786,
+          "ih": 1140
+        }
+      ]
+    },
+    {
+      "id": "2lbi3gxcmy3eu41f",
+      "items": [
+        {
+          "id": "3bl96e9pmy3eu905",
+          "file": "images/3bl96e9pmy3eu905.jpg",
+          "thumb": "thumbs/3bl96e9pmy3eu905.jpg",
+          "x": 0.14762,
+          "y": -0.20946,
+          "w": 0.70476,
+          "h": 1.41892,
+          "rot": 270,
+          "crop": {
+            "x": 0,
+            "y": 0.00301,
+            "w": 1,
+            "h": 0.99399
+          },
+          "iw": 800,
+          "ih": 1142
+        }
+      ]
+    },
+    {
+      "id": "oy5prp0pmy3eu41f",
+      "items": [
+        {
+          "id": "lulwuefomy3eudtp",
+          "file": "images/lulwuefomy3eudtp.jpg",
+          "thumb": "thumbs/lulwuefomy3eudtp.jpg",
+          "x": 0.14762,
+          "y": -0.20946,
+          "w": 0.70476,
+          "h": 1.41892,
+          "rot": 270,
+          "crop": {
+            "x": 0,
+            "y": 0.00938,
+            "w": 1,
+            "h": 0.98124
+          },
+          "iw": 834,
+          "ih": 1206
+        }
+      ]
+    },
+    {
+      "id": "6tkgva24my3eu41f",
+      "items": [
+        {
+          "id": "cylqcpkkmy3eujcm",
+          "file": "images/cylqcpkkmy3eujcm.jpg",
+          "thumb": "thumbs/cylqcpkkmy3eujcm.jpg",
+          "x": 0.14762,
+          "y": -0.20946,
+          "w": 0.70476,
+          "h": 1.41892,
+          "rot": 270,
+          "crop": {
+            "x": 0,
+            "y": 0.01846,
+            "w": 1,
+            "h": 0.96309
+          },
+          "iw": 824,
+          "ih": 1214
+        }
+      ]
+    },
+    {
+      "id": "z3cvrzrimy3eu41f",
+      "items": [
+        {
+          "id": "f2gbfuztmy3euonm",
+          "file": "images/f2gbfuztmy3euonm.jpg",
+          "thumb": "thumbs/f2gbfuztmy3euonm.jpg",
+          "x": 0.14762,
+          "y": -0.20946,
+          "w": 0.70476,
+          "h": 1.41892,
+          "rot": 270,
+          "crop": {
+            "x": 0,
+            "y": 0.01309,
+            "w": 1,
+            "h": 0.97381
+          },
+          "iw": 862,
+          "ih": 1256
+        }
+      ]
+    },
+    {
+      "id": "khcyy0hqmy3ev550",
+      "items": [
+        {
+          "id": "683xy2gamy3ev9iq",
+          "file": "images/683xy2gamy3ev9iq-sx7stwk9my4zsw2j.jpg",
+          "thumb": "thumbs/683xy2gamy3ev9iq-sx7stwk9my4zsw2j.jpg",
+          "assetVersion": "sx7stwk9my4zsw2j",
+          "x": 0.14762,
+          "y": -0.20946,
+          "w": 0.70476,
+          "h": 1.41892,
+          "rot": 270,
+          "crop": {
+            "x": 0.00379,
+            "y": 0,
+            "w": 0.99242,
+            "h": 1
+          },
+          "iw": 784,
+          "ih": 1104
+        }
+      ]
+    },
+    {
+      "id": "kmmn7dapmy3ev550",
+      "items": [
+        {
+          "id": "grzp1opdmy3evkl4",
+          "file": "images/grzp1opdmy3evkl4.jpg",
+          "thumb": "thumbs/grzp1opdmy3evkl4.jpg",
+          "x": 0.14762,
+          "y": -0.20946,
+          "w": 0.70476,
+          "h": 1.41892,
+          "rot": 270,
+          "crop": {
+            "x": 0.00257,
+            "y": 0,
+            "w": 0.99485,
+            "h": 1
+          },
+          "iw": 792,
+          "ih": 1118
+        }
+      ]
+    },
+    {
+      "id": "dnqrmjccmy3ev550",
+      "items": [
+        {
+          "id": "86enotovmy3evqks",
+          "file": "images/86enotovmy3evqks.jpg",
+          "thumb": "thumbs/86enotovmy3evqks.jpg",
+          "x": 0.14762,
+          "y": -0.20946,
+          "w": 0.70476,
+          "h": 1.41892,
+          "rot": 270,
+          "crop": {
+            "x": 0,
+            "y": 0.02431,
+            "w": 1,
+            "h": 0.95137
+          },
+          "iw": 818,
+          "ih": 1220
+        }
+      ]
+    },
+    {
+      "id": "n4r5upnmmy3ev550",
+      "items": [
+        {
+          "id": "vutx5djxmy3evv5u",
+          "file": "images/vutx5djxmy3evv5u.jpg",
+          "thumb": "thumbs/vutx5djxmy3evv5u.jpg",
+          "x": 0.14762,
+          "y": -0.20946,
+          "w": 0.70476,
+          "h": 1.41892,
+          "rot": 270,
+          "crop": {
+            "x": 0.00403,
+            "y": 0,
+            "w": 0.99195,
+            "h": 1
+          },
+          "iw": 854,
+          "ih": 1202
+        }
+      ]
+    },
+    {
+      "id": "3xf8l59hmy4zun0n",
+      "items": []
+    },
+    {
+      "id": "j5xui8aemy4zun0n",
+      "items": []
+    },
+    {
+      "id": "ytppj26xmy4zun0n",
+      "items": []
+    },
+    {
+      "id": "faq7tbyjmy4zun0n",
+      "items": []
+    },
+    {
+      "id": "vnfdkr26my38yk5d",
+      "items": [
+        {
+          "frame": {
+            "x": 0,
+            "y": 0,
+            "w": 1,
+            "h": 1
+          },
+          "map": {
+            "center": [
+              51.51161963453879,
+              86.37538080000002
+            ],
+            "zoom": 4.009573068810962,
+            "width": 1164,
+            "routeId": "moscow-vladivostok",
+            "stop": 0
+          },
+          "locked": true,
+          "id": "qb1d7ct9my3b6apd",
+          "kind": "map",
+          "groupId": "k69zhfvjmy3b68jy",
+          "side": 0
+        }
+      ]
+    },
+    {
+      "id": "op51lardmy38yk5d",
+      "items": [
+        {
+          "frame": {
+            "x": 0,
+            "y": 0,
+            "w": 1,
+            "h": 1
+          },
+          "map": {
+            "center": [
+              51.51161963453879,
+              86.37538080000002
+            ],
+            "zoom": 4.009573068810962,
+            "width": 1164,
+            "routeId": "moscow-vladivostok",
+            "stop": 0
+          },
+          "locked": true,
+          "id": "i7s425ocmy3b6apd",
+          "kind": "map",
+          "groupId": "k69zhfvjmy3b68jy",
+          "side": 1
+        }
+      ]
+    },
+    {
+      "id": "s23mx0zvmy38yk5d",
+      "items": []
+    },
+    {
+      "id": "nb33wlkqmy38yk5d",
+      "items": []
+    },
+    {
+      "id": "r5etau62my38yk5d",
+      "items": []
+    },
+    {
+      "id": "nt12as0qmy38yk5d",
+      "items": []
+    },
+    {
+      "id": "pcznextqmy38yk5d",
+      "items": []
+    },
+    {
+      "id": "tdh4dnxlmy38yk5d",
+      "items": []
+    },
+    {
+      "id": "hy3zhltumy38yk5d",
+      "items": []
+    },
+    {
+      "id": "hsl0bxjumy38yk5d",
+      "items": []
+    }
+  ],
+  "bookmarks": [
+    {
+      "id": "xqffyvmdmy3b5e25",
+      "title": "Остатки клд",
+      "color": "#e8b84a",
+      "page": 8,
+      "endPage": 12
+    },
+    {
+      "id": "wnrwo36gmy4zurwf",
+      "title": "Москва",
+      "color": "#86b59c",
+      "page": 22,
+      "endPage": 24
+    },
+    {
+      "id": "arrtahkdmy3b6kfh",
+      "title": "Поезд Москва-Владивосток",
+      "color": "#e07a5f",
+      "page": 25,
+      "endPage": 34
+    }
+  ]
+}
