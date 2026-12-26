@@ -1,5 +1,5 @@
-import { loadMapRoute, mapPageError } from './mapPages.js'
-import { DEFAULT_ROUTE_ID } from './routes.js'
+import { loadMapRoute, mapPageError, mapStopIndex } from './mapPages.js'
+import { DEFAULT_ROUTE_ID, routeStopRadius } from './routes.js'
 
 function project(lat, lon, zoom) {
   const size = 256 * 2 ** zoom
@@ -45,7 +45,8 @@ export async function drawMapPage(ctx, map, width, height, baseUrl) {
     Promise.all(jobs),
     map.routeId ? loadMapRoute(map.routeId, baseUrl) : Promise.resolve([]),
   ])
-  if (map.routeId && !stops[map.stop]) throw new Error('Выбранная остановка маршрута не найдена.')
+  const stopIndex = mapStopIndex(map, stops)
+  if (map.routeId && !stops[stopIndex]) throw new Error('Выбранная остановка маршрута не найдена.')
   ctx.save()
   ctx.scale(width / viewWidth, height / viewHeight)
   ctx.fillStyle = '#e7ece8'
@@ -67,20 +68,19 @@ export async function drawMapPage(ctx, map, width, height, baseUrl) {
     })
     ctx.strokeStyle = '#e48a45'
     ctx.lineWidth = 3
-    ctx.setLineDash([2, 8])
-    ctx.stroke()
     ctx.setLineDash([])
+    ctx.stroke()
     stops.forEach((stop) => {
       const p = point(stop)
       ctx.beginPath()
-      ctx.arc(p.x, p.y, 3, 0, Math.PI * 2)
+      ctx.arc(p.x, p.y, routeStopRadius(stop), 0, Math.PI * 2)
       ctx.fillStyle = '#2f5141'
       ctx.fill()
       ctx.strokeStyle = '#fff'
       ctx.lineWidth = 1
       ctx.stroke()
     })
-    const train = point(stops[map.stop])
+    const train = point(stops[stopIndex])
     ctx.beginPath()
     ctx.arc(train.x, train.y, 18, 0, Math.PI * 2)
     ctx.fillStyle = '#2f5141'

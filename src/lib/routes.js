@@ -1,5 +1,39 @@
 export const DEFAULT_ROUTE_ID = 'moscow-vladivostok'
 
+export const stationDetails = {
+  'Слюдянка-1': { shot: 'Мраморный вокзал Слюдянки, берег Байкала.' },
+  Байкальск: { shot: 'Берег Южного Байкала.', info: 'Город у подножия Хамар-Дабана.' },
+  Мысовая: { shot: 'Южное побережье Байкала.' },
+  'Иркутск-Пасс.': { shot: 'Исторический вокзал Иркутска.', info: 'Вокзал построен в 1906–1907 годах.' },
+  'Улан-Удэ': { shot: 'Вокзал и площадь перед ним.', info: 'Столица Бурятии.' },
+  'Чита-2': { shot: 'Вокзал Читы.' },
+  'Хабаровск-1': { shot: 'Вокзал Хабаровска.' },
+  Владивосток: { shot: 'Вокзал Владивостока.', info: 'Конечная станция Транссиба.' },
+  'Москва (Ярославский вокзал)': { shot: 'Ярославский вокзал.', info: 'Начало Транссиба.' },
+  'Киров-Пасс.': { shot: 'Вокзал Кирова.' },
+  'Пермь-2': { shot: 'Вокзал Перми.' },
+  'Екатеринбург-Пасс.': { shot: 'Вокзал Екатеринбурга.' },
+  'Красноярск-Пасс.': { shot: 'Вокзал Красноярска.' },
+}
+
+export function routeStopDetails(routeId, stop) {
+  const details = routeId === DEFAULT_ROUTE_ID ? stationDetails[stop.name] : undefined
+  return {
+    name: stop.name,
+    arrival: typeof stop.arr === 'string' ? stop.arr.trim() || '—' : '—',
+    stay: typeof stop.stay === 'string' ? stop.stay.replace('⏱ ', '').trim() || '—' : '—',
+    shot: details?.shot,
+    info: details?.info,
+  }
+}
+
+export function routeStopRadius(stop) {
+  const duration = typeof stop.stay === 'string'
+    ? stop.stay.match(/^\s*(?:⏱\s*)?(\d+)\s*мин(?:ут[аы]?)?\s*$/u)
+    : null
+  return Number(duration?.[1]) > 30 ? 4.5 : 3
+}
+
 function validLocation(location) {
   return location && typeof location.id === 'string' && location.id &&
     typeof location.name === 'string' && location.name.trim() &&
@@ -10,10 +44,14 @@ function validLocation(location) {
 export function routesFromLegacy(stops) {
   if (!Array.isArray(stops)) throw new Error('Некорректные данные маршрута Москва — Владивосток.')
   const locations = []
+  const addedStopIndex = stops.findIndex((stop) => stop.name === 'Кислый Ключ')
   stops.forEach((stop, index) => {
     if (!Number.isFinite(stop.lat) || !Number.isFinite(stop.lon)) return
     const { n, ...details } = stop
-    locations.push({ ...details, id: `transsib-${index + 1}` })
+    const id = index === addedStopIndex
+      ? 'transsib-kisly-klyuch'
+      : `transsib-${index + 1 - (addedStopIndex >= 0 && index > addedStopIndex ? 1 : 0)}`
+    locations.push({ ...details, id })
   })
   if (!locations.length) throw new Error('В маршруте Москва — Владивосток нет точек.')
   return {

@@ -980,7 +980,16 @@ input[type="number"],
   transform-style: preserve-3d;
   will-change: transform;
 }
-
+/* Листы под разворотом не должны перехватывать наведение и клики. */
+.leaf:not(.leaf-current-left):not(.leaf-current-right) {
+  pointer-events: none;
+}
+.leaf:not(.leaf-current-left) .face-back,
+.leaf:not(.leaf-current-left) .face-back *,
+.leaf:not(.leaf-current-right) .face-front,
+.leaf:not(.leaf-current-right) .face-front * {
+  pointer-events: none !important;
+}
 .face {
   position: absolute;
   inset: 0;
@@ -1879,6 +1888,7 @@ input[type="number"],
  */
 .leaf-tab {
   position: absolute;
+  pointer-events: auto;
   left: calc(100% - 6px); /* 6 px уходят под край страницы — там она вложена */
   padding: 0;
   border: 0;
@@ -2808,6 +2818,42 @@ input[type="number"],
 }
 .map-page-canvas:not(.is-editable) .map-page-leaflet {
   pointer-events: none;
+}
+.map-page-canvas:not(.is-editable) .map-route-stop-hit {
+  pointer-events: auto;
+}
+.map-route-tooltip {
+  position: fixed;
+  z-index: 10000;
+  width: max-content;
+  max-width: min(240px, calc(100vw - 24px));
+  padding: 12px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.65);
+  border-radius: 14px;
+  background: #f6f6ee;
+  box-shadow: 0 12px 35px rgba(31, 40, 34, 0.22);
+  color: #19211d;
+  font-size: 12px;
+  line-height: 1.4;
+  pointer-events: none;
+  overflow-wrap: anywhere;
+}
+.map-route-tooltip strong {
+  display: block;
+  font-size: 15px;
+}
+.map-route-tooltip-stay {
+  margin-top: 6px;
+  color: #2f5141;
+  font-weight: 600;
+}
+.map-route-tooltip-stay span {
+  color: rgba(25, 33, 29, 0.58);
+  font-weight: 400;
+}
+.map-route-tooltip p {
+  margin: 6px 0 0;
+  color: rgba(25, 33, 29, 0.78);
 }
 .map-page-canvas .leaflet-control-attribution {
   pointer-events: auto;

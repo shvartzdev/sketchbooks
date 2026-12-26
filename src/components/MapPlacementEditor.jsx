@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import PageContent from './PageContent.jsx'
 import { MapCanvas } from './MapPage.jsx'
-import { mapPageError } from '../lib/mapPages.js'
+import { mapPageError, mapStopIndex } from '../lib/mapPages.js'
 import { loadRoutesData } from '../lib/routeStore.js'
 import { Confirm } from './Dialog.jsx'
 
@@ -90,8 +90,9 @@ export default function MapPlacementEditor({ placement, pages, aspect, onSave, o
   }
 
   const invalid = mapPageError(value.map)
+  const stopIndex = mapStopIndex(value.map, route.stops)
   const cannotSave = saving || !!invalid || routesLoading || !!routesError || route.loading || !!route.error ||
-    (value.map.routeId && !route.stops[value.map.stop])
+    (value.map.routeId && !route.stops[stopIndex])
   return (
     <div className="map-placement-editor" role="dialog" aria-modal="true" aria-label="Карта на развороте" data-no-drag>
       <div className="map-placement-panel">
@@ -100,7 +101,7 @@ export default function MapPlacementEditor({ placement, pages, aspect, onSave, o
           <label>Маршрут
             <select value={value.map.routeId || ''} disabled={value.locked} onChange={(event) => {
               const routeId = event.target.value || null
-              setValue((current) => ({ ...current, map: { ...current.map, routeId, stop: 0 } }))
+              setValue((current) => ({ ...current, map: { ...current.map, routeId, stop: 0, stopId: null } }))
               if (routeId) setFitRequest((current) => current + 1)
             }}>
               <option value="">Без маршрута</option>
@@ -109,8 +110,9 @@ export default function MapPlacementEditor({ placement, pages, aspect, onSave, o
           </label>
           {value.map.routeId && (
             <label>Поезд
-              <select value={value.map.stop} disabled={value.locked || route.loading || !!route.error} onChange={(event) => {
-                setValue((current) => ({ ...current, map: { ...current.map, stop: Number(event.target.value) } }))
+              <select value={stopIndex} disabled={value.locked || route.loading || !!route.error} onChange={(event) => {
+                const index = Number(event.target.value)
+                setValue((current) => ({ ...current, map: { ...current.map, stop: index, stopId: route.stops[index].id } }))
               }}>
                 {route.stops.map((stop, index) => <option key={stop.n} value={index}>{stop.name}</option>)}
               </select>
