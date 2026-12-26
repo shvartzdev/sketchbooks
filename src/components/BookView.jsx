@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { addPages, addPageText, deletePage, getBook, insertPages, listPages, saveMapGroup, saveSpreadImage, saveSpreadText, updateBook, updatePage, updatePagesLocation, uid } from '../lib/db.js'
+import { addPages, addPageText, deletePages, getBook, insertPages, listPages, saveMapGroup, saveSpreadImage, saveSpreadText, updateBook, updatePage, updatePagesLocation, uid } from '../lib/db.js'
 import { prepareScans } from '../lib/images.js'
-import { deriveCropH } from '../lib/crop.js'
 import { askPermission, folderState, getFolder, syncBook } from '../lib/folder.js'
 import { bookToPdf } from '../lib/pdf.js'
 import { MAX_GESTURE_TURNS, useFlipper } from '../lib/flip.js'
@@ -12,7 +11,6 @@ import { EDITOR } from '../lib/mode.js'
 import PageRail from './PageRail.jsx'
 import PageContent, { isPageBackgroundImage } from './PageContent.jsx'
 import BookCover from './BookCover.jsx'
-import PageEditor from './PageEditor.jsx'
 import PageZoom from './PageZoom.jsx'
 import PhotoZoom from './PhotoZoom.jsx'
 import BookmarksPanel from './BookmarksPanel.jsx'
@@ -21,6 +19,8 @@ import MapPlacementEditor from './MapPlacementEditor.jsx'
 import SpreadImages from './SpreadImages.jsx'
 import SpreadText from './SpreadText.jsx'
 import { mapItemFrame, newMapPage } from '../lib/mapPages.js'
+import { pageDeletionImpact } from '../lib/pageActions.js'
+import { overlapsPage } from '../lib/spreadImages.js'
 import { Confirm, NumberAsk } from './Dialog.jsx'
 
 /*
@@ -57,10 +57,10 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
   const [importing, setImporting] = useState(null)
   const [dropping, setDropping] = useState(false)
   const [selected, setSelected] = useState(0)
-  const [editing, setEditing] = useState(null) // индекс страницы, открытой крупно
   const [editingSpreadImage, setEditingSpreadImage] = useState(null)
   const [editingSpreadText, setEditingSpreadText] = useState(null)
   const [ask, setAsk] = useState(null)
+  const [deleting, setDeleting] = useState(false)
   const [zoom, setZoom] = useState(null) // страница, открытая крупно (витрина)
   const [photoZoom, setPhotoZoom] = useState(null)
   const [marksOpen, setMarksOpen] = useState(false) // панель закладок
@@ -77,7 +77,6 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
   const stageRef = useRef(null)
   const addMenuRef = useRef(null)
   const pageFileRef = useRef(null)
-  const spreadFileRef = useRef(null)
   const spreadRef = useRef(null)
   const leftBlockRef = useRef(null)
   const rightBlockRef = useRef(null)
@@ -264,8 +263,6 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
     },
     [goToPage],
   )
-  const askDeletePage = useCallback(() => setAsk({ type: 'deletePage' }), [])
-
   // что сейчас на развороте
   const leftSlot = slots[index * 2 - 1]
   const rightSlot = slots[index * 2]
@@ -428,7 +425,7 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
   useEffect(() => {
     const onKey = (e) => {
       if (e.target.matches?.('input, textarea')) return
-      if (editing !== null || mapPlacement !== null || ask || zoom !== null || photoZoom !== null)
+      if (mapPlacement !== null || ask || zoom !== null || photoZoom !== null)
         return // модалки разбираются с клавишами сами
       if (e.key === 'Escape') {
         onBack()
@@ -453,7 +450,7 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
       window.removeEventListener('keyup', onKeyUp)
       window.removeEventListener('blur', onBlur)
     }
-  }, [ask, editing, goTo, mapPlacement, maxTurn, onBack, photoZoom, step, zoom])
+  }, [ask, goTo, mapPlacement, maxTurn, onBack, photoZoom, step, zoom])
 
   // сообщение само уходит: это уведомление, а не диалог
   useEffect(() => {
@@ -577,43 +574,6 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
     [book],
   )
 
-  // «Добавить изображение» — кладём картинки на выбранную страницу
-  const addImagesToPage = useCallback(
-    async (files, pageIndex) => {
-      if (pageIndex != null && pages[pageIndex]?.map) {
-        setNotice('На страницу карты нельзя добавить изображения.')
-        return
-      }
-      const list = Array.from(files).filter((f) => f.type.startsWith('image/'))
-      if (!list.length) return
-      setImporting({ done: 0, total: list.length })
-      const prepared = await prepareScans(list, (done, total) => setImporting({ done, total }))
-      setImporting(null)
-      reportFailed(prepared)
-      if (!prepared.length) return
-
-      let target = pageIndex
-      let current = pages
-      if (target == null || !current[target]) {
-        await addPages(bookId, [{ items: [] }])
-        current = await reload()
-        target = current.length - 1
-      }
-      const page = current[target]
-      const base = page.items?.length || 0
-      const items = [
-        ...(page.items || []),
-        ...prepared.map((p, i) => fitItem(p, 0.72, (base + i) * 0.03)),
-      ]
-      await updatePage(page.id, { items })
-      await reload()
-      setSelected(target)
-      setPendingPage(target)
-      setEditing(target)
-    },
-    [bookId, fitItem, goToPage, pages, reload, reportFailed],
-  )
-
   const addImagesToSpread = useCallback(async (files) => {
     const list = Array.from(files).filter((file) => file.type.startsWith('image/') || /\.hei[cf]$/i.test(file.name || ''))
     if (!list.length) return
@@ -640,12 +600,16 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
         setNotice('Сначала преобразуйте старую страницу карты в объект карты.')
         return
       }
+      let lastImageId
       for (const [index, preparedImage] of prepared.entries()) {
         const item = fitItem(preparedImage)
         const offset = Math.min(index * 0.025, 0.15)
         await saveSpreadImage(targets, { ...item, x: 1 - item.w / 2 + offset, y: item.y + offset, rot: 0 })
+        lastImageId = item.id
       }
       await reload()
+      setEditingSpreadText(null)
+      setEditingSpreadImage(lastImageId)
     } catch (error) {
       await reload()
       setNotice(`Не удалось добавить изображение: ${error.message}`)
@@ -680,104 +644,6 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
       setNotice(`Не удалось добавить текст: ${error.message}`)
     }
   }, [activePages, bookId, pages, reload, selected, visiblePages])
-
-  // Половина снимка разворота: рамка во всю страницу, а кадр показывает
-  // левую или правую часть фотографии. Две такие страницы, оказавшись рядом,
-  // складываются обратно в целый снимок.
-  const halfItem = useCallback(
-    (prepared, side) => {
-      const pageAspect = book.widthMm / book.heightMm
-      const imgAspect = prepared.w / prepared.h
-      const frame = { x: 0, y: 0, w: 1, h: 1 }
-      let w = 0.5
-      let h = deriveCropH(w, frame, pageAspect, imgAspect)
-      if (h > 1) {
-        w /= h
-        h = 1
-      }
-      // Половинки идут встык по середине снимка: левая заканчивается ровно там,
-      // где начинается правая. Если снимок шире разворота, лишнее срезается
-      // по внешним краям — а не выпадает полоской из середины картинки.
-      return {
-        ...frame,
-        id: uid(),
-        blob: prepared.blob,
-        thumb: prepared.thumb,
-        iw: prepared.w,
-        ih: prepared.h,
-        rot: 0,
-        crop: {
-          w,
-          h,
-          x: side === 'left' ? Math.max(0, 0.5 - w) : Math.min(1 - w, 0.5),
-          y: (1 - h) / 2,
-        },
-      }
-    },
-    [book],
-  )
-
-  // Снимок раскрытого скетчбука: режем пополам и кладём на тот разворот,
-  // который сейчас открыт — на левую страницу левую половину, на правую правую.
-  // Если разворот неполный (стоим на обложке) или снимков несколько, лишнее
-  // уходит новыми разворотами в конец.
-  const addSpreadImages = useCallback(
-    async (files) => {
-      if (activePages.length === 2 && activePages.some((index) => pages[index]?.map)) {
-        setNotice('На разворот с картой нельзя добавить изображение.')
-        return
-      }
-      const list = Array.from(files).filter(
-        (f) => f.type.startsWith('image/') || /\.hei[cf]$/i.test(f.name || ''),
-      )
-      if (!list.length) return
-      setImporting({ done: 0, total: list.length })
-      const prepared = await prepareScans(list, (done, total) => setImporting({ done, total }))
-      setImporting(null)
-      reportFailed(prepared)
-      if (!prepared.length) return
-
-      const left = leftSlot?.kind === 'page' ? leftSlot.index : null
-      const right = rightSlot?.kind === 'page' ? rightSlot.index : null
-      let rest = prepared
-
-      if (left != null && right != null) {
-        const shot = prepared[0]
-        rest = prepared.slice(1)
-        const leftPage = pages[left]
-        const rightPage = pages[right]
-        await updatePage(leftPage.id, {
-          items: [...(leftPage.items || []), halfItem(shot, 'left')],
-        })
-        await updatePage(rightPage.id, {
-          items: [...(rightPage.items || []), halfItem(shot, 'right')],
-        })
-      }
-
-      if (rest.length) {
-        // соседние страницы — это пара «нечётная, чётная» в счёте с нуля,
-        // поэтому иногда нужен один добор, чтобы разворот не разъехался
-        const filler = pages.length % 2 === 0 ? 1 : 0
-        const additions = filler ? [{ items: [] }] : []
-        rest.forEach((p) => {
-          additions.push({ items: [halfItem(p, 'left')] })
-          additions.push({ items: [halfItem(p, 'right')] })
-        })
-        await addPages(bookId, additions)
-      }
-
-      await reload()
-      if (rest.length) {
-        setPendingPage(pages.length + (pages.length % 2 === 0 ? 1 : 0))
-        if (rest.length < prepared.length) {
-          setNotice('Первый снимок лёг на открытый разворот, остальные — новыми в конец')
-        }
-      } else {
-        setSelected(left)
-      }
-    },
-    [activePages, bookId, halfItem, leftSlot, pages, reload, reportFailed, rightSlot],
-  )
 
   /* ---------- автосохранение в папку ---------- */
 
@@ -870,6 +736,7 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
         thumb: null,
       })
       await reload()
+      return item.id
     },
     [fitItem, pages, reload],
   )
@@ -886,7 +753,6 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
       setNotice('Откройте страницу карты на развороте, чтобы изменить её.')
       return
     }
-    setEditing(null)
     setMapPlacement({
       groupId: uid(),
       pages: targets,
@@ -896,16 +762,6 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
     })
   }, [pages, slotForPage, slots])
 
-  const openEditor = useCallback(
-    async (i) => {
-      setSelected(i)
-      if (!EDITOR) return setZoom(i)
-      if (pages[i]?.map) return openLegacyMap(i)
-      await ensureEditable(i)
-      setEditing(i)
-    },
-    [ensureEditable, openLegacyMap, pages],
-  )
   const openPhotoZoom = useCallback((item) => {
     if (EDITOR) {
       setEditingSpreadText(null)
@@ -964,7 +820,6 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
     }
     const selectedTargets = targets.filter((target) => copies.some((copy) => copy.pageId === target.id))
     const sideShift = selectedTargets[0].side - item.side
-    setEditing(null)
     setMapPlacement({
       groupId,
       pages: selectedTargets,
@@ -994,23 +849,33 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
     }
   }, [activePages, book, mapSection, pages, saveBookmarks])
 
-  const saveItems = useCallback(async (pageId, items) => {
-    setPages((prev) => prev.map((p) => (p.id === pageId ? { ...p, items } : p)))
-    await updatePage(pageId, { items })
-  }, [])
-
-  const removeSelected = async () => {
-    const page = pages[selected]
-    setAsk(null)
-    if (!page) return
-    await deletePage(page.id)
-    const fresh = await reload()
-    if (fresh.length) {
-      const next = Math.min(selected, fresh.length - 1)
-      setSelected(next)
-      goToPage(next)
-    } else {
-      goTo(0, { instant: true })
+  const removePages = async () => {
+    if (deleting || ask?.type !== 'deletePages') return
+    setDeleting(true)
+    let removed = false
+    try {
+      await deletePages(bookId, ask.pages)
+      removed = true
+      const fresh = await reload()
+      const nextHidden = hiddenPageIndexes(sectionsFor(book.bookmarks || [], fresh))
+      const available = fresh.map((_, i) => i).filter((i) => !nextHidden.has(i))
+      const anchor = ask.pages[0].number - 1
+      const next = available.find((i) => i >= anchor) ?? available.at(-1)
+      setEditingSpreadImage(null)
+      setEditingSpreadText(null)
+      if (next === undefined) goTo(0, { instant: true })
+      else {
+        setSelected(next)
+        setPendingPage(next)
+      }
+      setAsk(null)
+    } catch (error) {
+      if (removed) setAsk(null)
+      setNotice(removed
+        ? `Страницы удалены, но не удалось обновить книгу: ${error.message}`
+        : `Не удалось удалить страницы: ${error.message}`)
+    } finally {
+      setDeleting(false)
     }
   }
 
@@ -1043,6 +908,7 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
     const rect = stageRef.current.getBoundingClientRect()
     const slot = e.clientX < rect.left + rect.width / 2 ? leftSlot : rightSlot
     if (slot?.kind === 'page') {
+      setSelected(slot.index)
       const page = pages[slot.index]
       const pageContent = [...stageRef.current.querySelectorAll('[data-page-id]')]
         .find((element) => element.dataset.pageId === page.id)
@@ -1084,22 +950,16 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
       }
     }
     if (slot?.kind === 'cover') step(1)
-    else if (slot?.kind === 'page') openEditor(slot.index)
-  }
-
-  const moveEditing = async (d) => {
-    if (editing === null) return
-    const next = adjacentPage(editing, d)
-    if (next === undefined) return
-    setSelected(next)
-    goToPage(next)
-    if (pages[next]?.map) {
-      setEditing(null)
-      openLegacyMap(next)
-      return
+    else if (slot?.kind === 'page') {
+      if (!EDITOR) setZoom(slot.index)
+      else if (pages[slot.index]?.map) openLegacyMap(slot.index)
+      else if (pages[slot.index]?.blob) {
+        ensureEditable(slot.index).then((id) => {
+          setEditingSpreadText(null)
+          setEditingSpreadImage(id)
+        }).catch((error) => setNotice(`Не удалось изменить скан страницы: ${error.message}`))
+      }
     }
-    await ensureEditable(next)
-    setEditing(next)
   }
 
   // Лицо, которое сейчас смотрит на зрителя: слева — оборот листа index-1,
@@ -1158,7 +1018,7 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
   const drafts = []
   for (const { page, side } of spreadPages) {
     for (const item of page.items || []) {
-      if ((item.spreadDraft || item.id === editingSpreadImage) && !drafts.some((draft) => draft.id === item.id)) {
+      if (item.id === editingSpreadImage && !drafts.some((draft) => draft.id === item.id)) {
         drafts.push({ ...item, x: item.x + side })
       }
     }
@@ -1166,7 +1026,7 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
 
   return (
     <div
-      className={'book-screen' + (dropping ? ' dropping' : '') + (EDITOR && drafts.length && !textItem ? ' has-spread-drafts' : '')}
+      className={'book-screen' + (dropping ? ' dropping' : '')}
       onDragOver={(e) => {
         e.preventDefault()
         if (EDITOR) setDropping(true)
@@ -1282,20 +1142,6 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
                       <button
                         type="button"
                         className="add-card"
-                        disabled={(pages.length > 0 && !visiblePages.length) ||
-                          (activePages.length === 2 && activePages.some((index) => pages[index]?.map))}
-                        onClick={() => {
-                          setAddMenuOpen(false)
-                          spreadFileRef.current?.click()
-                        }}
-                      >
-                        <span className="add-illustration"><AddIllustration kind="spread" /></span>
-                        <span className="add-card-title">На разворот</span>
-                        <span className="add-card-caption">Одно изображение на две страницы</span>
-                      </button>
-                      <button
-                        type="button"
-                        className="add-card"
                         disabled={pages.length > 0 && !visiblePages.length}
                         onClick={() => {
                           setAddMenuOpen(false)
@@ -1354,18 +1200,6 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
                   disabled={pages.length > 0 && !visiblePages.length}
                   onChange={(e) => {
                     addImagesToSpread(e.target.files)
-                    e.target.value = ''
-                  }}
-                />
-                <input
-                  ref={spreadFileRef}
-                  type="file"
-                  accept="image/*,.heic,.heif"
-                  multiple
-                  hidden
-                  disabled={pages.length > 0 && !visiblePages.length}
-                  onChange={(e) => {
-                    addSpreadImages(e.target.files)
                     e.target.value = ''
                   }}
                 />
@@ -1489,9 +1323,32 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
                 ))}
               </div>
             )}
+            {EDITOR && !textItem && !editingSpreadImage && activePages.length > 0 && (
+              <div className="page-actions-layer" style={{ width: box.w * 2, height: box.h }} data-no-drag>
+                {[leftSlot, rightSlot].map((slot, side) => slot?.kind === 'page' && (
+                  <ActionsMenu
+                    key={slot.page.id}
+                    label={`Действия страницы ${slot.number}`}
+                    buttonText="⋯"
+                    className={'page-actions ' + (side === 0 ? 'is-left' : 'is-right')}
+                    actions={[
+                      { label: `Удалить страницу ${slot.number}`, onClick: () => setAsk({
+                        type: 'deletePages', pages: [{ id: slot.page.id, number: slot.number }],
+                      }) },
+                      { label: 'Удалить разворот', disabled: activePages.length !== 2,
+                        title: activePages.length !== 2 ? 'На развороте должны быть две видимые страницы' : undefined,
+                        onClick: () => setAsk({
+                          type: 'deletePages',
+                          pages: activePages.map((i) => ({ id: pages[i].id, number: i + 1 })),
+                        }) },
+                    ]}
+                  />
+                ))}
+              </div>
+            )}
             {EDITOR && drafts.length > 0 && !textItem && (
               <SpreadImages drafts={drafts} pages={spreadPages} aspect={aspect} width={box.w * 2} height={box.h}
-                onSave={async (image, side, remove) => {
+                onSave={async (image, side, remove, front, preserve) => {
                   const copies = pages.flatMap((page) => (page.items || [])
                     .filter((item) => item.spreadDraft?.id === image.id)
                     .map((item) => ({ pageId: page.id, side: item.spreadDraft.side })))
@@ -1505,7 +1362,17 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
                   if (source && !spreadPages.some((page) => page.id === source.id)) {
                     throw new Error('Страница изображения больше не находится на этом развороте.')
                   }
-                  await saveSpreadImage(spreadPages, image, side, remove, source?.id)
+                  const sourceSide = spreadPages.find((page) => page.id === source?.id)?.side
+                  const original = source?.items?.find((item) => item.id === image.id && !item.spreadDraft)
+                  const resized = preserve && !remove && original && (original.w !== image.w || original.h !== image.h)
+                  const other = resized && spreadPages.find((page) =>
+                    page.side !== sourceSide && overlapsPage(image, page.side, aspect))
+                  if (other && other.page.map) {
+                    throw new Error('Сначала преобразуйте старую страницу карты в объект карты.')
+                  }
+                  const keepPlaced = preserve && sourceSide !== undefined && side === null && !remove && !other
+                  const value = keepPlaced ? { ...image, x: image.x - sourceSide } : image
+                  await saveSpreadImage(spreadPages, value, keepPlaced ? sourceSide : side, remove, source?.id, front)
                   if (remove) setEditingSpreadImage(null)
                   else setEditingSpreadImage(image.id)
                   await reload()
@@ -1546,7 +1413,6 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
               selected={selected}
               aspect={aspect}
               onPick={pickPage}
-              onDelete={EDITOR ? askDeletePage : null}
             />
           )}
 
@@ -1631,23 +1497,6 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
         />
       )}
 
-      {editing !== null && pages[editing] && (
-        <PageEditor
-          page={pages[editing]}
-          number={editing + 1}
-          total={pages.length}
-          aspect={aspect}
-          canPrev={adjacentPage(editing, -1) !== undefined}
-          canNext={adjacentPage(editing, 1) !== undefined}
-          busy={!!importing}
-          onMove={moveEditing}
-          onClose={() => setEditing(null)}
-          onChange={saveItems}
-          onAddImage={(files) => addImagesToPage(files, editing)}
-          onEditMap={openMapPlacement}
-        />
-      )}
-
       {ask?.type === 'blanks' && (
         <NumberAsk
           title="Добавить страницы"
@@ -1677,14 +1526,71 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
         />
       )}
 
-      {ask?.type === 'deletePage' && (
-        <Confirm
-          title={`Удалить страницу ${selected + 1}?`}
-          text="Страница и всё, что на ней собрано, пропадут безвозвратно."
-          onCancel={() => setAsk(null)}
-          onConfirm={removeSelected}
+      {ask?.type === 'deletePages' && (() => {
+        const impact = pageDeletionImpact(pages, book.bookmarks || [], ask.pages.map((page) => page.id))
+        const numbers = ask.pages.map((page) => page.number).join(' и ')
+        return <Confirm
+          title={ask.pages.length === 2 ? `Удалить разворот: страницы ${numbers}?` : `Удалить страницу ${numbers}?`}
+          text={<>
+            {ask.pages.length === 2
+              ? 'Страницы и всё, что на них размещено, будут удалены безвозвратно.'
+              : 'Страница и всё, что на ней размещено, будут удалены безвозвратно.'}
+            {impact.hasMap && (impact.partialMap
+              ? ' На странице есть часть карты; другая часть останется на соседней странице.'
+              : ' На удаляемых страницах есть карта.')}
+            {impact.splitMap && ' Другая карта разделится между разворотами.'}
+            {impact.shiftsSpreads && ' Последующие страницы изменят положение на разворотах.'}
+            {impact.affectsBookmarks && ' Границы закладок на этих страницах изменятся или перестанут отображаться.'}
+          </>}
+          busy={deleting}
+          onCancel={() => { if (!deleting) setAsk(null) }}
+          onConfirm={removePages}
         />
-      )}
+      })()}
+    </div>
+  )
+}
+
+function ActionsMenu({ label, buttonText, className, actions }) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef(null)
+
+  useEffect(() => {
+    if (!open) return
+    const outside = (event) => {
+      if (!ref.current?.contains(event.target)) setOpen(false)
+    }
+    const escape = (event) => {
+      if (event.key === 'Escape') {
+        event.stopPropagation()
+        setOpen(false)
+      }
+    }
+    document.addEventListener('pointerdown', outside)
+    document.addEventListener('keydown', escape)
+    return () => {
+      document.removeEventListener('pointerdown', outside)
+      document.removeEventListener('keydown', escape)
+    }
+  }, [open])
+
+  return (
+    <div className={'actions-menu ' + className} ref={ref} data-no-drag onClick={(event) => event.stopPropagation()}>
+      <button type="button" className={className.startsWith('page-actions') ? 'page-actions-trigger' : 'tool-button'}
+        aria-label={label} aria-expanded={open} title={label} onClick={() => setOpen((value) => !value)}>
+        {buttonText}
+      </button>
+      {open && <div className="actions-popover" role="group" aria-label={label}>
+        {actions.map((action) => (
+          <div key={action.label}>
+            <button type="button" disabled={action.disabled} title={action.title}
+              onClick={() => { setOpen(false); action.onClick() }}>
+              {action.label}
+            </button>
+            {action.disabled && action.title && <p className="actions-help">{action.title}.</p>}
+          </div>
+        ))}
+      </div>}
     </div>
   )
 }
@@ -1787,14 +1693,6 @@ function AddIllustration({ kind }) {
           <circle className="illustration-fill" cx="39" cy="20" r="3" />
           <path className="illustration-fill" d="m23 40 9-11 5 6 4-4 7 9z" />
           <path d="m23 40 9-11 5 6 4-4 7 9z" />
-        </>
-      ) : kind === 'spread' ? (
-        <>
-          <path d="M5 9c9-3 17-2 27 2 10-4 18-5 27-2v34c-9-3-17-2-27 2-10-4-18-5-27-2z" />
-          <path d="M32 11v34" />
-          <path d="m9 35 9-10 5 5 5-7 4 5m5 7 6-9 5 5 5-7 5 11" />
-          <circle className="illustration-fill" cx="24" cy="18" r="2.5" />
-          <circle className="illustration-fill" cx="49" cy="18" r="2.5" />
         </>
       ) : kind === 'text' ? (
         <>

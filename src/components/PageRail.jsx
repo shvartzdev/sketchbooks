@@ -1,7 +1,7 @@
 import { memo, useEffect, useRef } from 'react'
 import PageContent from './PageContent.jsx'
 
-function PageRail({ pages, hidden, active, selected, aspect = 1, onPick, onDelete }) {
+function PageRail({ pages, hidden, active, selected, aspect = 1, onPick }) {
   const railRef = useRef(null)
   const activeRef = useRef(null)
   const first = active[0]
@@ -38,11 +38,6 @@ function PageRail({ pages, hidden, active, selected, aspect = 1, onPick, onDelet
           )
         })}
       </div>
-      {onDelete && (
-        <button className="link-btn small danger" onClick={onDelete}>
-          Удалить страницу {selected + 1}
-        </button>
-      )}
     </footer>
   )
 }
