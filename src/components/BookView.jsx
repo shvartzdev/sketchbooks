@@ -1348,7 +1348,17 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
             )}
             {EDITOR && drafts.length > 0 && !textItem && (
               <SpreadImages drafts={drafts} pages={spreadPages} aspect={aspect} width={box.w * 2} height={box.h}
-                onSave={async (image, side, remove, front, preserve) => {
+                onSave={async (image, side, remove, front, preserve, writeSource = false) => {
+                  let sourceFolder = null
+                  if (writeSource) {
+                    sourceFolder = await getFolder()
+                    if (!sourceFolder) {
+                      throw new Error('Сначала подключите папку скетчбука, чтобы изменить исходный файл.')
+                    }
+                    if ((await folderState(sourceFolder)) !== 'granted') {
+                      throw new Error('Закройте окно очистки и нажмите «Разрешить запись», затем повторите очистку.')
+                    }
+                  }
                   const copies = pages.flatMap((page) => (page.items || [])
                     .filter((item) => item.spreadDraft?.id === image.id)
                     .map((item) => ({ pageId: page.id, side: item.spreadDraft.side })))
@@ -1373,6 +1383,19 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
                   const keepPlaced = preserve && sourceSide !== undefined && side === null && !remove && !other
                   const value = keepPlaced ? { ...image, x: image.x - sourceSide } : image
                   await saveSpreadImage(spreadPages, value, keepPlaced ? sourceSide : side, remove, source?.id, front)
+                  if (writeSource) {
+                    try {
+                      const result = await syncBook(bookId)
+                      if (!result || result.pending) {
+                        throw new Error('Папка недоступна для записи.')
+                      }
+                      setSync({ state: 'saved', name: sourceFolder.name, slug: result.slug })
+                    } catch (error) {
+                      setSync({ state: 'error', name: sourceFolder.name, message: error.message })
+                      await reload()
+                      throw new Error(`Копия в скетчбуке обновлена, но исходный файл не записан: ${error.message}`)
+                    }
+                  }
                   if (remove) setEditingSpreadImage(null)
                   else setEditingSpreadImage(image.id)
                   await reload()

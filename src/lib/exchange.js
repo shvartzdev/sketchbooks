@@ -8,15 +8,19 @@ import { getCrop } from './crop.js'
  *
  * Скетчбук раскладывается так:
  *   <папка>/<slug>/book.json      — описание: формат, страницы, рамки, кадры, повороты
- *   <папка>/<slug>/images/*.jpg   — сами картинки, по файлу на изображение
+ *   <папка>/<slug>/images/*.jpg   — сами картинки, по файлу на версию изображения
  *
  * Смысл в том, чтобы папку можно было положить в git: book.json — текст,
- * он нормально диффится, а картинки пишутся один раз и больше не переписываются
- * (кадрирование и поворот живут числами в book.json, не в пикселях).
+ * он нормально диффится, а неизменённые картинки не переписываются. Геометрия
+ * живёт в book.json; пиксельная правка создаёт новую версию файла.
  */
 
 export const FORMAT = 'sketchbook/1'
 export const canUseFolders = () => typeof window.showDirectoryPicker === 'function'
+
+export function imageAssetFilename(item) {
+  return `${item.id}${item.assetVersion ? `-${item.assetVersion}` : ''}.jpg`
+}
 
 const TRANSLIT = {
   а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'e', ж: 'zh', з: 'z', и: 'i',
@@ -82,9 +86,8 @@ async function readJson(dir, name) {
 
 /* ---------- экспорт ---------- */
 
-// Картинки неизменяемы: файл именуется по id изображения, а правки живут
-// числами в book.json. Поэтому повторная запись — это только новые файлы,
-// обновлённый book.json и уборка того, на что больше никто не ссылается.
+// Геометрия изображения живёт в book.json. Пиксельная правка получает новую
+// версию файла, после чего старый исходник удаляется как больше не используемый.
 export async function exportBook(bookId, dirHandle, onProgress) {
   const [book, pages] = await Promise.all([getBook(bookId), listPages(bookId)])
   // имя папки закрепляем за книжкой навсегда: переименование не должно
@@ -144,7 +147,7 @@ export async function exportBook(bookId, dirHandle, onProgress) {
         })
         continue
       }
-      const file = `${it.id}.jpg`
+      const file = imageAssetFilename(it)
       if (it.blob && !(await fileExists(imagesDir, file))) {
         await writeFile(imagesDir, file, it.blob)
       }
@@ -156,6 +159,7 @@ export async function exportBook(bookId, dirHandle, onProgress) {
         id: it.id,
         file: `images/${file}`,
         thumb: it.thumb ? `thumbs/${file}` : null,
+        ...(it.assetVersion ? { assetVersion: it.assetVersion } : {}),
         x: round(it.x),
         y: round(it.y),
         w: round(it.w),
@@ -197,12 +201,19 @@ export async function exportBook(bookId, dirHandle, onProgress) {
   )
 
   // подчищаем картинки удалённых страниц, чтобы репозиторий не пух
-  const used = new Set(
-    manifest.pages.flatMap((p) => p.items.filter((i) => i.kind !== 'text' && i.kind !== 'map').map((i) => `${i.id}.jpg`)),
+  const usedImages = new Set(
+    manifest.pages.flatMap((p) => p.items
+      .filter((i) => i.kind !== 'text' && i.kind !== 'map')
+      .map((i) => i.file.split('/').pop())),
   )
-  if (manifest.cover) used.add(manifest.cover.split('/').pop())
+  const usedThumbs = new Set(
+    manifest.pages.flatMap((p) => p.items
+      .filter((i) => i.kind !== 'text' && i.kind !== 'map' && i.thumb)
+      .map((i) => i.thumb.split('/').pop())),
+  )
+  if (manifest.cover) usedImages.add(manifest.cover.split('/').pop())
   let removed = 0
-  for (const dir of [imagesDir, thumbsDir]) {
+  for (const [dir, used] of [[imagesDir, usedImages], [thumbsDir, usedThumbs]]) {
     for await (const entry of dir.values()) {
       if (entry.kind === 'file' && !used.has(entry.name)) {
         await dir.removeEntry(entry.name)
@@ -279,6 +290,7 @@ async function importOne(bookDir, onProgress) {
         crop: entry.crop,
         iw: entry.iw ?? w,
         ih: entry.ih ?? h,
+        ...(entry.assetVersion ? { assetVersion: entry.assetVersion } : {}),
         ...(entry.spreadDraft ? { spreadDraft: entry.spreadDraft } : {}),
       })
       onProgress?.(++done, total)
