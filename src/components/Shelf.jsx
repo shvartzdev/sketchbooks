@@ -24,6 +24,7 @@ import {
   unlinkFolder,
 } from "../lib/folder.js";
 import BookSettings from "./BookSettings.jsx";
+import RouteManager from "./RouteManager.jsx";
 import { blobUrl } from "../lib/images.js";
 import NewBookDialog from "./NewBookDialog.jsx";
 import { Confirm } from "./Dialog.jsx";
@@ -104,41 +105,51 @@ export default function Shelf({ onOpen }) {
   // Из папки в браузер — не кнопка, а следствие привязки: если в папке есть
   // скетчбуки, которых тут нет (после git clone на другой машине), они просто
   // появляются на полке.
-  const pickingUp = useRef(false);
+  const pickingUp = useRef(null);
   const pickUpFromFolder = useCallback(
     async (handle) => {
-      // Два чтения папки разом (клик по «разрешить запись» и проверка при
-      // загрузке) успевали оба не найти книжку и обе её завести — отсюда
-      // дубли на полке. Пускаем по одному.
-      if (pickingUp.current) return;
-      pickingUp.current = true;
-      try {
-        // «Известные» — это и то, что уже на полке, и то, что с полки убрали:
-        // удалённое не должно возвращаться из папки само.
-        const known = [
-          ...(await listBooks()).map((b) => b.slug).filter(Boolean),
-          ...((await getMeta("forgotten")) || []),
-        ];
-        setBusy({ done: 0, total: 1 });
-        const added = await importMissing(handle, known, (done, total) =>
-          setBusy({ done, total }),
-        );
-        setBusy(null);
-        if (added.length) {
-          await load();
-          setNotice(
-            `Из папки добавлено: ${added.map((b) => b.title).join(", ")}`,
+      if (pickingUp.current) return pickingUp.current;
+      const task = (async () => {
+        try {
+          // Скетчбуки, удалённые с полки, не должны возвращаться из папки сами.
+          const known = [
+            ...(await listBooks()).map((b) => b.slug).filter(Boolean),
+            ...((await getMeta("forgotten")) || []),
+          ];
+          setBusy({ done: 0, total: 1 });
+          const added = await importMissing(handle, known, (done, total) =>
+            setBusy({ done, total }),
           );
+          setBusy(null);
+          if (added.length) {
+            await load();
+            setNotice(
+              `Из папки добавлено: ${added.map((b) => b.title).join(", ")}`,
+            );
+          }
+          return true;
+        } catch (err) {
+          setBusy(null);
+          setNotice(`Не получилось прочитать папку: ${err.message}`);
+          return false;
         }
-      } catch (err) {
-        setBusy(null);
-        setNotice(`Не получилось прочитать папку: ${err.message}`);
+      })();
+      pickingUp.current = task;
+      try {
+        return await task;
       } finally {
-        pickingUp.current = false;
+        if (pickingUp.current === task) pickingUp.current = null;
       }
     },
     [load],
   );
+
+  const prepareRouteManager = useCallback(async () => {
+    const handle = await getFolder();
+    if (!handle) return true;
+    if ((await folderState(handle)) !== "granted") return false;
+    return pickUpFromFolder(handle);
+  }, [pickUpFromFolder]);
 
   useEffect(() => {
     load();
@@ -303,7 +314,7 @@ export default function Shelf({ onOpen }) {
   return (
     <div className="shelf-screen">
       <header className="topbar topbar-clear">
-        <h1>Скетчбуки</h1>
+        <h1>{tab === "routes" ? "Менеджер маршрутов" : "Скетчбуки"}</h1>
         {EDITOR &&
           (folder ? (
             <span className="folder-chip">
@@ -326,7 +337,7 @@ export default function Shelf({ onOpen }) {
               Привязать папку
             </button>
           ))}
-        {EDITOR && (
+        {EDITOR && tab === "books" && (
           <button className="btn btn-primary" onClick={() => setDialog(true)}>
             Новый скетчбук
           </button>
@@ -337,6 +348,7 @@ export default function Shelf({ onOpen }) {
         {[
           ["books", "Скетчбуки"],
           ["art", "Картины"],
+          ...(EDITOR ? [["routes", "Маршруты"]] : []),
         ].map(([имя, подпись]) => (
           <button
             key={имя}
@@ -352,6 +364,8 @@ export default function Shelf({ onOpen }) {
 
       {books === null ? (
         <p className="muted center">Загружаем…</p>
+      ) : tab === "routes" ? (
+        <RouteManager prepare={prepareRouteManager} folder={folder} />
       ) : items.length === 0 && tab === "art" ? (
         <div className="empty">
           <p>Картин пока нет.</p>

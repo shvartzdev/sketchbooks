@@ -1,4 +1,5 @@
 import { loadMapRoute, mapPageError } from './mapPages.js'
+import { DEFAULT_ROUTE_ID } from './routes.js'
 
 function project(lat, lon, zoom) {
   const size = 256 * 2 ** zoom
@@ -88,7 +89,7 @@ export async function drawMapPage(ctx, map, width, height, baseUrl) {
     ctx.font = 'bold 10px sans-serif'
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
-    ctx.fillText('002Э', train.x, train.y)
+    ctx.fillText(map.routeId === DEFAULT_ROUTE_ID ? '002Э' : '●', train.x, train.y)
   }
   ctx.font = '10px sans-serif'
   ctx.textAlign = 'right'

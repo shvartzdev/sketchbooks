@@ -1,12 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
 import PageContent from './PageContent.jsx'
 import { MapCanvas } from './MapPage.jsx'
-import { MAP_ROUTES, mapPageError } from '../lib/mapPages.js'
+import { mapPageError } from '../lib/mapPages.js'
+import { loadRoutesData } from '../lib/routeStore.js'
 import { Confirm } from './Dialog.jsx'
 
 export default function MapPlacementEditor({ placement, pages, aspect, onSave, onClose }) {
   const [value, setValue] = useState(placement.value)
   const [route, setRoute] = useState({ loading: false, error: '', stops: [] })
+  const [routes, setRoutes] = useState([])
+  const [routesLoading, setRoutesLoading] = useState(true)
+  const [routesError, setRoutesError] = useState('')
   const [fitRequest, setFitRequest] = useState(0)
   const [reloadRequest, setReloadRequest] = useState(0)
   const [saving, setSaving] = useState(false)
@@ -17,6 +21,18 @@ export default function MapPlacementEditor({ placement, pages, aspect, onSave, o
   const singleSide = placement.pages.length === 1 ? placement.pages[0].side : null
   const minX = singleSide == null ? 0 : singleSide / 2
   const maxX = singleSide == null ? 1 : (singleSide + 1) / 2
+
+  useEffect(() => {
+    let active = true
+    loadRoutesData().then((data) => {
+      if (active) setRoutes(data.routes)
+    }).catch((err) => {
+      if (active) setRoutesError(err instanceof Error ? err.message : String(err))
+    }).finally(() => {
+      if (active) setRoutesLoading(false)
+    })
+    return () => { active = false }
+  }, [])
 
   useEffect(() => {
     const onKey = (event) => {
@@ -74,7 +90,7 @@ export default function MapPlacementEditor({ placement, pages, aspect, onSave, o
   }
 
   const invalid = mapPageError(value.map)
-  const cannotSave = saving || !!invalid || route.loading || !!route.error ||
+  const cannotSave = saving || !!invalid || routesLoading || !!routesError || route.loading || !!route.error ||
     (value.map.routeId && !route.stops[value.map.stop])
   return (
     <div className="map-placement-editor" role="dialog" aria-modal="true" aria-label="Карта на развороте" data-no-drag>
@@ -88,7 +104,7 @@ export default function MapPlacementEditor({ placement, pages, aspect, onSave, o
               if (routeId) setFitRequest((current) => current + 1)
             }}>
               <option value="">Без маршрута</option>
-              {MAP_ROUTES.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
+              {routes.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
             </select>
           </label>
           {value.map.routeId && (
@@ -120,9 +136,9 @@ export default function MapPlacementEditor({ placement, pages, aspect, onSave, o
             'Двигайте карту внутри рамки, масштабируйте колёсиком или кнопками +/−. Рамку двигайте за ручку и растягивайте за углы.'}
           {singleSide != null && ' Для карты на весь разворот нужна вторая страница.'}
         </p>
-        {(error || route.error || invalid) && (
+        {(error || route.error || routesError || invalid) && (
           <div className="map-page-editor-error" role="alert">
-            {error || route.error || invalid}
+            {error || route.error || routesError || invalid}
             {route.error && <button type="button" className="btn" onClick={() => setReloadRequest((current) => current + 1)}>Повторить</button>}
           </div>
         )}

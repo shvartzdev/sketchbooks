@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { loadMapRoute, mapPageError, zoomForWidth } from '../lib/mapPages.js'
+import { DEFAULT_ROUTE_ID } from '../lib/routes.js'
 
 export function MapCanvas({ config, interactive = false, onViewChange, fitRequest = 0, onRouteState, reloadRequest = 0 }) {
   const element = useRef(null)
@@ -126,7 +127,7 @@ export function MapCanvas({ config, interactive = false, onViewChange, fitReques
       L.marker([stop.lat, stop.lon], {
         icon: L.divIcon({
           className: 'train-marker-icon',
-          html: '<div class="train-marker">002Э</div>',
+          html: `<div class="train-marker">${config.routeId === DEFAULT_ROUTE_ID ? '002Э' : '●'}</div>`,
           iconSize: [38, 38],
           iconAnchor: [19, 19],
         }),

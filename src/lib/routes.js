@@ -21,7 +21,8 @@ export function validateRoutes(data) {
   }
   const locations = new Set()
   for (const location of data.locations) {
-    if (!location.id || locations.has(location.id) || !location.name?.trim() ||
+    if (!location || typeof location.id !== 'string' || !location.id ||
+        locations.has(location.id) || typeof location.name !== 'string' || !location.name.trim() ||
         !Number.isFinite(location.lat) || Math.abs(location.lat) > 85.051129 ||
         !Number.isFinite(location.lon) || Math.abs(location.lon) > 180) {
       throw new Error('Некорректная или повторяющаяся локация.')
@@ -30,13 +31,16 @@ export function validateRoutes(data) {
   }
   const routes = new Set()
   for (const route of data.routes) {
-    if (!route.id || routes.has(route.id) || !route.title?.trim() || !Array.isArray(route.points)) {
+    if (!route || typeof route.id !== 'string' || !route.id || routes.has(route.id) ||
+        typeof route.title !== 'string' || !route.title.trim() || !Array.isArray(route.points)) {
       throw new Error('Некорректный или повторяющийся маршрут.')
     }
+    if (!route.points.length) throw new Error(`В маршруте «${route.title}» должна быть хотя бы одна точка.`)
     routes.add(route.id)
     const points = new Set()
     for (const point of route.points) {
-      if (!point.id || points.has(point.id) || !locations.has(point.locationId)) {
+      if (!point || typeof point.id !== 'string' || !point.id || points.has(point.id) ||
+          !locations.has(point.locationId)) {
         throw new Error('В маршруте есть повторяющаяся или отсутствующая точка.')
       }
       points.add(point.id)
@@ -59,4 +63,8 @@ export function routeStops(data, routeId) {
 export function routeUsedOnPages(pages, routeId) {
   return pages.some((page) => page.map?.routeId === routeId ||
     (page.items || []).some((item) => item.kind === 'map' && item.map?.routeId === routeId))
+}
+
+export function locationUsedInRoutes(data, locationId) {
+  return data.routes.some((route) => route.points.some((point) => point.locationId === locationId))
 }

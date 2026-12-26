@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { DEFAULT_ROUTE_ID, routeStops, routesFromLegacy, routeUsedOnPages, validateRoutes } from './routes.js'
+import { DEFAULT_ROUTE_ID, locationUsedInRoutes, routeStops, routesFromLegacy, routeUsedOnPages, validateRoutes } from './routes.js'
 
 test('legacy route keeps stop details and follows the edited order of shared locations', () => {
   const data = routesFromLegacy([
@@ -17,6 +17,7 @@ test('legacy route keeps stop details and follows the edited order of shared loc
 
 test('route validation rejects missing locations and repeated waypoint IDs', () => {
   const data = routesFromLegacy([{ name: 'A', lat: 1, lon: 2 }])
+  assert.throws(() => validateRoutes({ ...data, routes: [{ ...data.routes[0], points: [] }] }), /хотя бы одна точка/)
   data.routes[0].points.push({ ...data.routes[0].points[0] })
   assert.throws(() => validateRoutes(data), /повторяющаяся/)
   data.routes[0].points[1] = { id: 'another', locationId: 'missing' }
@@ -27,4 +28,10 @@ test('both legacy and spread maps prevent deletion of a route in use', () => {
   assert.equal(routeUsedOnPages([{ map: { routeId: 'a' } }], 'a'), true)
   assert.equal(routeUsedOnPages([{ items: [{ kind: 'map', map: { routeId: 'a' } }] }], 'a'), true)
   assert.equal(routeUsedOnPages([{ items: [{ kind: 'map', map: { routeId: 'b' } }] }], 'a'), false)
+})
+
+test('a location used by any route cannot be removed from the shared catalog', () => {
+  const data = routesFromLegacy([{ name: 'A', lat: 1, lon: 2 }])
+  assert.equal(locationUsedInRoutes(data, 'transsib-1'), true)
+  assert.equal(locationUsedInRoutes(data, 'unused'), false)
 })
