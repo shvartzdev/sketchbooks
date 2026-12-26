@@ -1,4 +1,4 @@
-import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, stat, unlink, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 import sharp from 'sharp'
@@ -57,13 +57,22 @@ async function deriveBook(slug) {
 
   let count = 0
   let bytes = 0
+  const derived = new Set()
   for (const name of await readdir(images)) {
     if (!/\.(jpe?g|png|webp)$/i.test(name)) continue
     const base = name.replace(/\.[^.]+$/, '')
     const source = path.join(images, name)
-    bytes += await derive(source, path.join(dir, WEB.dir, `${base}.webp`), WEB)
-    bytes += await derive(source, path.join(dir, MINI.dir, `${base}.webp`), MINI)
+    const output = `${base}.webp`
+    derived.add(output)
+    bytes += await derive(source, path.join(dir, WEB.dir, output), WEB)
+    bytes += await derive(source, path.join(dir, MINI.dir, output), MINI)
     count++
+  }
+  for (const size of [WEB, MINI]) {
+    const outputDir = path.join(dir, size.dir)
+    for (const name of await readdir(outputDir)) {
+      if (/\.webp$/i.test(name) && !derived.has(name)) await unlink(path.join(outputDir, name))
+    }
   }
   return { count, bytes }
 }

@@ -3,13 +3,17 @@ import ItemView from './ItemView.jsx'
 import { clampCrop, getCrop, imageAspect } from '../lib/crop.js'
 import { angleTo, normalizeAngle, toLocalDelta } from '../lib/geometry.js'
 import { resizeImage, scaleImage, showFullImage, snapPreview } from '../lib/spreadImages.js'
+import { makeThumb } from '../lib/images.js'
+import { uid } from '../lib/db.js'
 import { Confirm } from './Dialog.jsx'
+import ImageBlurDialog from './ImageBlurDialog.jsx'
 
 export default function SpreadImages({ drafts, pages, aspect, width, height, onSave, onError, onDeselect }) {
   const [selected, setSelected] = useState(null)
   const [cropMode, setCropMode] = useState(false)
   const [working, setWorking] = useState(null)
   const [saving, setSaving] = useState(false)
+  const [blurOpen, setBlurOpen] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const gesture = useRef(null)
   const current = useRef(null)
@@ -126,6 +130,21 @@ export default function SpreadImages({ drafts, pages, aspect, width, height, onS
     persist(value, null, false, false, true)
   }
 
+  const applyBlur = async (blob) => {
+    if (!image) return
+    setSaving(true)
+    try {
+      const { thumb, w, h } = await makeThumb(blob)
+      await onSave({ ...image, blob, thumb, iw: w, ih: h, assetVersion: uid() }, null, false, false, true)
+      setWorking(null)
+    } catch (error) {
+      onError(error)
+      throw error
+    } finally {
+      setSaving(false)
+    }
+  }
+
   return (
     <div className="spread-images" ref={layer} style={{ width, height }} data-no-drag
       onClick={(event) => event.stopPropagation()}>
@@ -174,6 +193,8 @@ export default function SpreadImages({ drafts, pages, aspect, width, height, onS
           </>}
           <button type="button" className="btn" disabled={saving}
             onClick={() => persist(image, null, false, true, true)}>На передний план</button>
+          <button type="button" className="btn" disabled={saving || !(image.blob instanceof Blob)}
+            onClick={() => setBlurOpen(true)}>Размыть текст</button>
           <button type="button" className="btn btn-danger" disabled={saving}
             onClick={() => setConfirmDelete(true)}>Убрать</button>
           <button type="button" className="btn" disabled={saving} onClick={() => {
@@ -184,6 +205,9 @@ export default function SpreadImages({ drafts, pages, aspect, width, height, onS
           }}>Готово</button>
           <span>{cropMode ? 'Двигайте изображение внутри кадра' : 'Тяните за углы или перетащите на страницу'}</span>
         </div>
+      )}
+      {blurOpen && image && (
+        <ImageBlurDialog image={image} onApply={applyBlur} onCancel={() => setBlurOpen(false)} />
       )}
       {confirmDelete && <Confirm title="Убрать изображение?" text="Изображение исчезнет с разворота."
         onCancel={() => setConfirmDelete(false)} onConfirm={() => { setConfirmDelete(false); persist(image, null, true) }} />}

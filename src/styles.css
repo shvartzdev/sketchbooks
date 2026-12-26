@@ -786,6 +786,50 @@ input[type="number"],
 .dialog-narrow p {
   margin: 0;
 }
+.image-blur-scrim {
+  z-index: 80;
+}
+.image-blur-dialog {
+  width: min(1120px, 100%);
+  max-height: calc(100vh - 40px);
+  overflow: hidden;
+}
+.image-blur-dialog > p {
+  margin: 0;
+}
+.image-blur-scroll {
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  max-height: 68vh;
+  overflow: auto;
+}
+.image-blur-frame {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  margin: auto;
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+}
+.image-blur-frame > img {
+  display: block;
+  max-width: min(90vw, 1060px);
+  max-height: 65vh;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+}
+.image-blur-selection {
+  position: absolute;
+  border: 2px solid var(--accent);
+  background: rgba(217, 164, 65, 0.14);
+  pointer-events: none;
+}
+.image-blur-selection.is-previewed {
+  background: rgba(217, 164, 65, 0.05);
+}
 .btn-danger {
   border-color: var(--danger);
   color: var(--danger);
