@@ -135,7 +135,8 @@ export default function SpreadImages({ drafts, pages, aspect, width, height, onS
     setSaving(true)
     try {
       const { thumb, w, h } = await makeThumb(blob)
-      await onSave({ ...image, blob, thumb, iw: w, ih: h, assetVersion: uid() }, null, false, false, true)
+      await onSave({ ...image, blob, thumb, iw: w, ih: h, assetVersion: uid() },
+        null, false, false, true, true)
       setWorking(null)
     } catch (error) {
       onError(error)
@@ -194,7 +195,7 @@ export default function SpreadImages({ drafts, pages, aspect, width, height, onS
           <button type="button" className="btn" disabled={saving}
             onClick={() => persist(image, null, false, true, true)}>На передний план</button>
           <button type="button" className="btn" disabled={saving || !(image.blob instanceof Blob)}
-            onClick={() => setBlurOpen(true)}>Размыть текст</button>
+            onClick={() => setBlurOpen(true)}>Очистить текст</button>
           <button type="button" className="btn btn-danger" disabled={saving}
             onClick={() => setConfirmDelete(true)}>Убрать</button>
           <button type="button" className="btn" disabled={saving} onClick={() => {

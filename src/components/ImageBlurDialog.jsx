@@ -1,14 +1,23 @@
 import { useEffect, useRef, useState } from 'react'
 import { blobUrl } from '../lib/images.js'
-import { blurImageRegions } from '../lib/imageBlur.js'
+import { cleanBrushStrokes } from '../lib/imageBlur.js'
 
 const clamp = (value) => Math.max(0, Math.min(1, value))
+const INITIAL_BRUSH_SIZE = 22
+
+function strokePath(stroke) {
+  if (stroke.points.length === 1) return null
+  return stroke.points.map((point, index) =>
+    `${index ? 'L' : 'M'}${point.x},${point.y}`).join(' ')
+}
 
 export default function ImageBlurDialog({ image, onApply, onCancel }) {
   const frame = useRef(null)
+  const imageElement = useRef(null)
   const gesture = useRef(null)
-  const [selection, setSelection] = useState(null)
-  const [regions, setRegions] = useState([])
+  const [strokes, setStrokes] = useState([])
+  const [activeStroke, setActiveStroke] = useState(null)
+  const [brushSize, setBrushSize] = useState(INITIAL_BRUSH_SIZE)
   const [preview, setPreview] = useState(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -23,56 +32,32 @@ export default function ImageBlurDialog({ image, onApply, onCancel }) {
 
   const point = (event) => {
     const bounds = frame.current.getBoundingClientRect()
+    const element = imageElement.current
+    const x = clamp((event.clientX - bounds.left) / bounds.width)
+    const y = clamp((event.clientY - bounds.top) / bounds.height)
     return {
-      x: clamp((event.clientX - bounds.left) / bounds.width),
-      y: clamp((event.clientY - bounds.top) / bounds.height),
+      x: x * element.naturalWidth,
+      y: y * element.naturalHeight,
     }
-  }
-
-  const updateSelection = (start, end) => ({
-    x: Math.min(start.x, end.x),
-    y: Math.min(start.y, end.y),
-    w: Math.abs(start.x - end.x),
-    h: Math.abs(start.y - end.y),
-  })
-
-  const start = (event) => {
-    if (busy || event.button !== 0) return
-    event.preventDefault()
-    const origin = point(event)
-    gesture.current = { pointerId: event.pointerId, origin }
-    setError('')
-    setSelection({ x: origin.x, y: origin.y, w: 0, h: 0 })
-    event.currentTarget.setPointerCapture(event.pointerId)
-  }
-
-  const move = (event) => {
-    const active = gesture.current
-    if (!active || active.pointerId !== event.pointerId) return
-    event.preventDefault()
-    setSelection(updateSelection(active.origin, point(event)))
   }
 
   const finish = async (event) => {
     const active = gesture.current
     if (!active || active.pointerId !== event.pointerId) return
-    gesture.current = null
-    const region = updateSelection(active.origin, point(event))
-    setSelection(region)
-    const bounds = frame.current.getBoundingClientRect()
-    if (region.w * bounds.width < 6 || region.h * bounds.height < 6) {
-      setError('Выдели область с текстом и небольшими полями вокруг.')
-      return
+    const finalPoint = point(event)
+    const nextStroke = {
+      ...active.stroke,
+      points: [...active.stroke.points, finalPoint],
     }
-
-    const nextRegions = [...regions, region]
-    setRegions(nextRegions)
-    setSelection(null)
+    gesture.current = null
+    setActiveStroke(null)
+    const nextStrokes = [...strokes, nextStroke]
+    setStrokes(nextStrokes)
     setPreview(null)
     setBusy(true)
     setError('')
     try {
-      setPreview(await blurImageRegions(image.blob, nextRegions))
+      setPreview(await cleanBrushStrokes(image.blob, nextStrokes))
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause))
     } finally {
@@ -80,10 +65,49 @@ export default function ImageBlurDialog({ image, onApply, onCancel }) {
     }
   }
 
-  const cancelSelection = (event) => {
+  const start = (event) => {
+    if (busy || event.button !== 0 || !imageElement.current?.naturalWidth) return
+    event.preventDefault()
+    const bounds = frame.current.getBoundingClientRect()
+    const element = imageElement.current
+    const origin = point(event)
+    const stroke = {
+      points: [origin],
+      width: brushSize * element.naturalWidth / bounds.width,
+    }
+    gesture.current = { pointerId: event.pointerId, stroke }
+    setActiveStroke(stroke)
+    event.currentTarget.setPointerCapture(event.pointerId)
+  }
+
+  const move = (event) => {
+    const active = gesture.current
+    if (!active || active.pointerId !== event.pointerId) return
+    event.preventDefault()
+    const nextStroke = { ...active.stroke, points: [...active.stroke.points, point(event)] }
+    gesture.current = { ...active, stroke: nextStroke }
+    setActiveStroke(nextStroke)
+  }
+
+  const cancelStroke = (event) => {
     if (gesture.current?.pointerId !== event.pointerId) return
     gesture.current = null
-    setSelection(null)
+    setActiveStroke(null)
+  }
+
+  const updateStrokes = async (nextStrokes) => {
+    setStrokes(nextStrokes)
+    setPreview(null)
+    setError('')
+    if (!nextStrokes.length) return
+    setBusy(true)
+    try {
+      setPreview(await cleanBrushStrokes(image.blob, nextStrokes))
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause))
+    } finally {
+      setBusy(false)
+    }
   }
 
   const apply = async () => {
@@ -101,51 +125,62 @@ export default function ImageBlurDialog({ image, onApply, onCancel }) {
   }
 
   const imageUrl = blobUrl(preview || image.blob)
+  const naturalWidth = imageElement.current?.naturalWidth || image.iw || 1
+  const naturalHeight = imageElement.current?.naturalHeight || image.ih || 1
+  const visibleStrokes = activeStroke
+    ? [activeStroke]
+    : (!busy && !preview && !error ? strokes : [])
+
   return (
     <div className="scrim image-blur-scrim" role="presentation"
       onPointerDown={(event) => event.target === event.currentTarget && !busy && onCancel()}>
       <section className="dialog image-blur-dialog" role="dialog" aria-modal="true" aria-labelledby="image-blur-title">
-        <h2 id="image-blur-title">Размыть личный текст</h2>
+        <h2 id="image-blur-title">Очистить личный текст</h2>
         <p className="muted small">
-          Выдели каждую область с текстом отдельной рамкой; для длинной записи добавь несколько.
-          Внутри рамки слова должны стать нечитаемыми, а вне рамок изображение не изменится.
-          Сохранённая версия заменит исходник и миниатюру в подключённой папке проекта при синхронизации;
-          без неё останется в рабочей копии приложения.
+          Проводи кистью по записям. Штрихи под мазком заменятся оттенком фона, взятым рядом;
+          остальная часть может немного измениться из-за повторного сжатия JPEG.
+          Проверь, что текст нельзя прочитать. Для сохранения необходима подключённая папка
+          проекта с разрешением на запись.
         </p>
         <p className="danger-text small">
-          Если исходник уже был закоммичен, прежняя версия останется в истории Git. Размывай до первого коммита.
+          Если исходник уже был закоммичен, прежняя версия останется в истории Git. Скрывай записи до первого коммита.
         </p>
+        <div className="image-blur-controls">
+          <label className="image-blur-brush-size">
+            Кисть: {brushSize} px
+            <input type="range" min="8" max="42" step="2" value={brushSize}
+              disabled={busy} onChange={(event) => setBrushSize(Number(event.target.value))} />
+          </label>
+          <button type="button" className="btn" disabled={busy || !strokes.length}
+            onClick={() => updateStrokes(strokes.slice(0, -1))}>Отменить мазок</button>
+          <button type="button" className="btn" disabled={busy || !strokes.length}
+            onClick={() => updateStrokes([])}>Очистить</button>
+        </div>
         <div className="image-blur-scroll">
           <div className="image-blur-frame" ref={frame}
-            onPointerDown={start} onPointerMove={move} onPointerUp={finish} onPointerCancel={cancelSelection}>
-            <img src={imageUrl} alt="" draggable={false} />
-            {regions.map((region, index) => (
-              <div key={index} className="image-blur-selection is-previewed"
-                style={{ left: `${region.x * 100}%`, top: `${region.y * 100}%`,
-                  width: `${region.w * 100}%`, height: `${region.h * 100}%` }} />
-            ))}
-            {selection && (
-              <div className="image-blur-selection"
-                style={{ left: `${selection.x * 100}%`, top: `${selection.y * 100}%`,
-                  width: `${selection.w * 100}%`, height: `${selection.h * 100}%` }} />
+            onPointerDown={start} onPointerMove={move} onPointerUp={finish} onPointerCancel={cancelStroke}>
+            <img ref={imageElement} src={imageUrl} alt="" draggable={false} />
+            {visibleStrokes.length > 0 && (
+              <svg className="image-blur-brush-overlay"
+                viewBox={`0 0 ${naturalWidth} ${naturalHeight}`} aria-hidden="true">
+                {visibleStrokes.map((stroke, index) => {
+                  const path = strokePath(stroke)
+                  return path
+                    ? <path key={index} d={path} strokeWidth={stroke.width} />
+                    : <circle key={index} cx={stroke.points[0].x} cy={stroke.points[0].y}
+                      r={stroke.width / 2} />
+                })}
+              </svg>
             )}
           </div>
         </div>
-        {regions.length > 0 && (
-          <button type="button" className="btn" disabled={busy} onClick={() => {
-            setRegions([])
-            setSelection(null)
-            setPreview(null)
-            setError('')
-          }}>Очистить выделения</button>
-        )}
         {busy && <p className="muted small" role="status">Обрабатываем изображение…</p>}
         {error && <p className="danger-text small" role="alert">{error}</p>}
         <div className="dialog-actions">
           <button type="button" className="btn" disabled={busy} onClick={onCancel}>Отмена</button>
           <button type="button" className="btn btn-primary"
-            disabled={busy || !preview || !regions.length} onClick={apply}>
-            Записать блюр в исходник
+            disabled={busy || !preview || !strokes.length} onClick={apply}>
+            Записать очищенную версию в исходник
           </button>
         </div>
       </section>

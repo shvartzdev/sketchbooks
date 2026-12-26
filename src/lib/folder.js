@@ -44,7 +44,21 @@ export async function unlinkFolder() {
 
 // Сохранить книжку в привязанную папку. Молча ничего не делает, если папки нет
 // или права ещё не выданы: автосохранение не должно дёргать диалогами.
-export async function syncBook(bookId) {
+const pendingSyncs = new Map()
+
+export function syncBook(bookId) {
+  const previous = pendingSyncs.get(bookId)
+  const run = () => syncBookNow(bookId)
+  const current = previous ? previous.then(run, run) : run()
+  pendingSyncs.set(bookId, current)
+  const cleanup = () => {
+    if (pendingSyncs.get(bookId) === current) pendingSyncs.delete(bookId)
+  }
+  current.then(cleanup, cleanup)
+  return current
+}
+
+async function syncBookNow(bookId) {
   const handle = await getFolder()
   if (!handle) return null
   if ((await folderState(handle)) !== 'granted') return { pending: true }
