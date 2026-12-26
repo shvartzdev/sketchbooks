@@ -9,11 +9,12 @@ test('a saved map keeps its geographic scale when its page is resized', () => {
   assert.equal(zoomForWidth(map, 1000000000), 19)
 })
 
-test('invalid map data and unavailable routes are reported', () => {
+test('invalid map data is reported while route availability is loaded dynamically', () => {
   assert.equal(mapPageError(newMapPage()), '')
   assert.ok(mapPageError({ ...newMapPage(), width: 0 }))
   assert.ok(mapPageError({ ...newMapPage(), center: [Infinity, 0] }))
-  assert.ok(mapPageError({ ...newMapPage(), routeId: 'unknown' }))
+  assert.ok(mapPageError({ ...newMapPage(), routeId: '' }))
+  assert.equal(mapPageError({ ...newMapPage(), routeId: 'unknown' }), '')
 })
 
 test('one frame is clipped consistently across both pages of a spread', () => {
@@ -26,17 +27,51 @@ test('one frame is clipped consistently across both pages of a spread', () => {
   assert.equal(mapIntersectsPage({ ...right, frame: { ...right.frame, x: 0, w: 0.4 } }), false)
 })
 
-test('route loading reports failures and filters stops without coordinates', async () => {
+test('route loading reads ordered points and reports missing routes', async () => {
   const originalFetch = globalThis.fetch
+  const routes = {
+    version: 1,
+    routes: [{ id: 'moscow-vladivostok', title: 'Route', locations: [
+      { id: 'point-a', name: 'A', lat: 1, lon: 2 },
+    ] }],
+  }
   try {
-    globalThis.fetch = async () => ({ ok: false, status: 404 })
-    await assert.rejects(loadMapRoute('moscow-vladivostok', '/'), /404/)
     globalThis.fetch = async () => ({
       ok: true,
-      json: async () => [{ lat: 1, lon: 2, name: 'A' }, { lat: null, lon: 3 }],
+      status: 200,
+      json: async () => routes,
     })
-    assert.deepEqual(await loadMapRoute('moscow-vladivostok', '/'), [{ lat: 1, lon: 2, name: 'A' }])
-    await assert.rejects(loadMapRoute('unknown', '/'), /недоступен/)
+
+    assert.deepEqual(
+      await loadMapRoute('moscow-vladivostok', '/', { editor: false }),
+      [{ id: 'point-a', name: 'A', lat: 1, lon: 2, n: 1 }],
+    )
+    await assert.rejects(loadMapRoute('unknown', '/', { editor: false }), /недоступен/)
+    globalThis.fetch = async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        version: 1,
+        routes: [{ id: 'empty', title: 'Empty', locations: [] }],
+      }),
+    })
+    assert.deepEqual(await loadMapRoute('empty', '/', { editor: false }), [])
+    globalThis.fetch = async (url) => url === '/data/routes.json'
+      ? { ok: false, status: 404 }
+      : { ok: true, status: 200, json: async () => [{ name: 'Legacy', lat: 3, lon: 4 }] }
+    assert.equal(
+      (await loadMapRoute('moscow-vladivostok', '/', { editor: false }))[0].name,
+      'Legacy',
+    )
+    globalThis.fetch = async (url) => url === '/data/routes.json'
+      ? { ok: true, status: 200, headers: { get: () => 'text/html' } }
+      : { ok: true, status: 200, json: async () => [{ name: 'Legacy HTML fallback', lat: 5, lon: 6 }] }
+    assert.equal(
+      (await loadMapRoute('moscow-vladivostok', '/', { editor: false }))[0].name,
+      'Legacy HTML fallback',
+    )
+    globalThis.fetch = async () => ({ ok: false, status: 404 })
+    await assert.rejects(loadMapRoute('moscow-vladivostok', '/', { editor: false }), /404/)
   } finally {
     globalThis.fetch = originalFetch
   }

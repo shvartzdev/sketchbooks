@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
+import { DEFAULT_ROUTE_ID, routeStops } from '../lib/routes.js'
+import { loadRoutesData } from '../lib/routeStore.js'
 
 const stationDetails = {
   'Слюдянка-1': { shot: 'Мраморный вокзал Слюдянки, берег Байкала.' },
@@ -35,7 +37,8 @@ export default function MapLens({ section, sections, onClose, onGoSection, onSav
   const trainMarker = useRef(null)
   const routeMarkers = useRef(null)
   const addingRef = useRef(false)
-  const [stops, setStops] = useState([])
+  const [routeData, setRouteData] = useState(null)
+  const [activeRouteId, setActiveRouteId] = useState(DEFAULT_ROUTE_ID)
   const [routeError, setRouteError] = useState('')
   const [routeOpen, setRouteOpen] = useState(false)
   const [listOpen, setListOpen] = useState(false)
@@ -66,20 +69,24 @@ export default function MapLens({ section, sections, onClose, onGoSection, onSav
 
   useEffect(() => {
     let cancelled = false
-    fetch(`${import.meta.env.BASE_URL}route-stops.json`)
-      .then((response) => {
-        if (!response.ok) throw new Error(`Не удалось загрузить маршрут (${response.status}).`)
-        return response.json()
-      })
-      .then((data) => {
-        if (!cancelled) setStops(data)
-      })
-      .catch((error) => {
-        if (!cancelled) setRouteError(error instanceof Error ? error.message : String(error))
-      })
+    loadRoutesData().then((data) => {
+      if (!cancelled) {
+        setRouteData(data)
+        setActiveRouteId((current) => data.routes.some((route) => route.id === current)
+          ? current
+          : data.routes.find((route) => route.id === DEFAULT_ROUTE_ID)?.id ?? data.routes[0]?.id ?? null)
+      }
+    }).catch((error) => {
+      if (!cancelled) setRouteError(error instanceof Error ? error.message : String(error))
+    })
     return () => { cancelled = true }
   }, [])
 
+  const selectedRoute = routeData?.routes.find((route) => route.id === activeRouteId)
+  const stops = useMemo(
+    () => selectedRoute ? routeStops(routeData, selectedRoute.id) : [],
+    [routeData, selectedRoute],
+  )
   const routePoints = useMemo(() => stops.filter(validPoint), [stops])
   const currentStop = stops[activeStop]
   const detailsStop = detailsIndex == null ? null : stops[detailsIndex]
@@ -201,7 +208,7 @@ export default function MapLens({ section, sections, onClose, onGoSection, onSav
     if (currentStop && validPoint(currentStop)) {
       const icon = L.divIcon({
         className: 'train-marker-icon',
-        html: '<div class="train-marker">002Э</div>',
+        html: `<div class="train-marker">${activeRouteId === DEFAULT_ROUTE_ID ? '002Э' : '●'}</div>`,
         iconSize: [38, 38],
         iconAnchor: [19, 19],
       })
@@ -306,8 +313,8 @@ export default function MapLens({ section, sections, onClose, onGoSection, onSav
     <aside className={`map-lens ${routeOpen ? 'map-lens-route' : 'map-lens-section'}`}>
       <header className="map-lens-head">
         <div className="map-lens-title">
-          <span className="map-lens-kicker">{routeOpen ? 'Сибирь в движении · 002Э' : 'Карта'}</span>
-          <strong>{routeOpen ? 'Москва → Владивосток' : section?.locationName || 'Выберите место на карте'}</strong>
+          <span className="map-lens-kicker">{routeOpen ? 'Маршрут' : 'Карта'}</span>
+          <strong>{routeOpen ? selectedRoute?.title || 'Маршрут' : section?.locationName || 'Выберите место на карте'}</strong>
         </div>
         <div className="map-lens-actions">
           {!routeOpen ? (
@@ -316,10 +323,23 @@ export default function MapLens({ section, sections, onClose, onGoSection, onSav
                 setPicked(null)
                 setAdding((value) => !value)
               }}>{adding ? 'Нажмите на карту…' : '＋ Место'}</button>}
-              <button type="button" onClick={openRoute}>Маршрут Москва — Владивосток</button>
+              <button type="button" onClick={openRoute} disabled={!selectedRoute}>
+                {selectedRoute ? `Маршрут · ${selectedRoute.title}` : 'Маршруты недоступны'}
+              </button>
             </>
           ) : (
             <>
+              {routeData?.routes.length > 1 && (
+                <select className="route-lens-select" aria-label="Маршрут" value={activeRouteId || ''}
+                  onChange={(event) => {
+                    setActiveRouteId(event.target.value)
+                    setActiveStop(0)
+                    setDetailsIndex(null)
+                    setPlaying(false)
+                  }}>
+                  {routeData.routes.map((route) => <option key={route.id} value={route.id}>{route.title}</option>)}
+                </select>
+              )}
               <button type="button" onClick={() => setFog((value) => !value)} className={fog ? 'is-active' : ''}>Туман</button>
               {editable && <button type="button" onClick={() => setAdding((value) => !value)} className={adding ? 'is-active' : ''}>
                 {adding ? 'Нажмите на карту…' : '＋ Место'}
@@ -349,9 +369,9 @@ export default function MapLens({ section, sections, onClose, onGoSection, onSav
             </div>
             <div className="route-progress"><span style={{ width: `${stops.length > 1 ? activeStop / (stops.length - 1) * 100 : 0}%` }} /></div>
             <div className="route-times">
-              <span>В пути<strong>{currentStop.elapsed}</strong></span>
-              <span>Прибытие<strong>{currentStop.arr === '—' ? 'отправление' : currentStop.arr}</strong></span>
-              <span>Стоянка<strong>{currentStop.dep === '—' ? 'конечная' : currentStop.stay?.replace('⏱ ', '')}</strong></span>
+              <span>В пути<strong>{currentStop.elapsed || '—'}</strong></span>
+              <span>Прибытие<strong>{currentStop.arr && currentStop.arr !== '—' ? currentStop.arr : '—'}</strong></span>
+              <span>Стоянка<strong>{currentStop.stay?.replace('⏱ ', '') || '—'}</strong></span>
             </div>
             <div className="route-controls">
               <button type="button" className={playing ? 'playing' : ''} aria-label={playing ? 'Пауза' : 'Воспроизвести маршрут'}
@@ -381,8 +401,8 @@ export default function MapLens({ section, sections, onClose, onGoSection, onSav
                 <button type="button" key={stop.n} className={stop.n === currentStop?.n ? 'active' : ''}
                   onClick={() => selectStop(stop)}>
                   <span>{String(stop.n).padStart(3, '0')}</span>
-                  <span className="route-stop-name"><strong>{cleanName(stop.name)}</strong><small>{stop.elapsed}</small></span>
-                  <time>{stop.dep === '—' ? stop.arr : stop.dep}</time>
+                  <span className="route-stop-name"><strong>{cleanName(stop.name)}</strong><small>{stop.elapsed || 'Точка маршрута'}</small></span>
+                  <time>{stop.dep && stop.dep !== '—' ? stop.dep : stop.arr || '—'}</time>
                 </button>
               ))}
             </div>
@@ -393,9 +413,9 @@ export default function MapLens({ section, sections, onClose, onGoSection, onSav
                 <h3>{cleanName(detailsStop.name)}</h3>
                 {stationDetails[detailsStop.name]?.shot && <p>📷 {stationDetails[detailsStop.name].shot}</p>}
                 {stationDetails[detailsStop.name]?.info && <p>{stationDetails[detailsStop.name].info}</p>}
-                <p>Прибытие: {detailsStop.arr === '—' ? 'отправление' : detailsStop.arr}</p>
-                <p>Отправление: {detailsStop.dep === '—' ? 'конечная станция' : detailsStop.dep}</p>
-                <p>В пути: {detailsStop.elapsed}</p>
+                <p>Прибытие: {detailsStop.arr && detailsStop.arr !== '—' ? detailsStop.arr : '—'}</p>
+                <p>Отправление: {detailsStop.dep && detailsStop.dep !== '—' ? detailsStop.dep : '—'}</p>
+                {detailsStop.elapsed && <p>В пути: {detailsStop.elapsed}</p>}
               </article>
             )}
           </section>
