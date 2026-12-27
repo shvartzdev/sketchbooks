@@ -179,6 +179,7 @@ export async function exportBook(bookId, dirHandle, onProgress) {
       ...(Number.isFinite(page.lat) ? { lat: round(page.lat, 6) } : {}),
       ...(Number.isFinite(page.lon) ? { lon: round(page.lon, 6) } : {}),
       ...(page.map ? { map: page.map } : {}),
+      ...(page.localVideos?.length ? { localVideos: page.localVideos } : {}),
     })
   }
 
@@ -301,6 +302,7 @@ async function importOne(bookDir, onProgress) {
       lat: Number.isFinite(page.lat) ? page.lat : null,
       lon: Number.isFinite(page.lon) ? page.lon : null,
       ...(page.map ? { map: page.map } : {}),
+      ...(page.localVideos?.length ? { localVideos: page.localVideos } : {}),
     })
   }
 

@@ -1,6 +1,7 @@
 node_modules
 dist
 .DS_Store
+local-videos/
 
 # сводка полки и копии для экрана собираются при каждой сборке
 public/data/index.json
