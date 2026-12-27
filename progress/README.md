@@ -16,6 +16,7 @@
 | SKB-карта-1 · Локации скетчбука | feature/sketchbooks-map-locations | Мини-карта, привязка локаций к разделам и страницам, маршрут Москва — Владивосток. | Готово, PR влит | [#7](https://github.com/shvartzdev/sketchbooks/pull/7) | Подложка OpenStreetMap требует интернета. |
 | SKB-карта-2 · Интерактивная карта на странице | feature/interactive-map-page | Карта на странице или развороте: рамка, маршрут, положение поезда и блокировка вида. | Готово, PR влит | [#8](https://github.com/shvartzdev/sketchbooks/pull/8) | — |
 | SKB-карта-3 · Менеджер маршрутов | feature/route-management | Независимые маршруты, у каждого свой список локаций; выбор маршрута на мини-карте и карте разворота. | Готово, PR создан | [#12](https://github.com/shvartzdev/sketchbooks/pull/12) | Подложка OpenStreetMap требует интернета. |
+| SKB-карта-4 · Маршрут Москва — Владивосток | feature/correct-transsib-route | Уточнить расписание поезда 002Э и координаты станций для поездки 13 января 2027 года. | Готово, PR создан | [#15](https://github.com/shvartzdev/sketchbooks/pull/15) | Линия соединяет станции напрямую. |
 
 ## Редактирование разворота
 

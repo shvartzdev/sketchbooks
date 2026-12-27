@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { loadMapRoute, mapIntersectsPage, mapItemFrame, mapPageError, newMapPage, zoomForWidth } from './mapPages.js'
+import { loadMapRoute, mapIntersectsPage, mapItemFrame, mapPageError, mapStopIndex, newMapPage, zoomForWidth } from './mapPages.js'
 
 test('a saved map keeps its geographic scale when its page is resized', () => {
   const map = { ...newMapPage(), zoom: 5, width: 400 }
@@ -15,6 +15,22 @@ test('invalid map data is reported while route availability is loaded dynamicall
   assert.ok(mapPageError({ ...newMapPage(), center: [Infinity, 0] }))
   assert.ok(mapPageError({ ...newMapPage(), routeId: '' }))
   assert.equal(mapPageError({ ...newMapPage(), routeId: 'unknown' }), '')
+  assert.ok(mapPageError({ ...newMapPage(), stopId: '' }))
+})
+
+test('existing map stops survive an inserted station and new selections use stable IDs', () => {
+  const stops = [
+    { id: 'transsib-1' },
+    { id: 'transsib-kisly-klyuch' },
+    { id: 'transsib-2' },
+  ]
+  const map = { ...newMapPage(), routeId: 'moscow-vladivostok', stop: 1 }
+  assert.equal(mapStopIndex(map, stops), 2)
+  assert.equal(mapStopIndex({ ...map, stopId: 'transsib-kisly-klyuch' }, stops), 1)
+  assert.equal(mapStopIndex({ ...map, stopId: 'missing' }, stops), -1)
+  assert.equal(mapStopIndex({ ...map, routeId: 'other' }, stops), 1)
+  assert.equal(mapStopIndex(map, [{ id: 'transsib-1' }, { id: 'transsib-2' }]), 1)
+  assert.equal(mapStopIndex(map, [{ id: 'transsib-1' }, { id: 'transsib-kisly-klyuch' }, { id: 'custom' }]), 2)
 })
 
 test('one frame is clipped consistently across both pages of a spread', () => {

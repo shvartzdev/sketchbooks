@@ -1,24 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
-import { DEFAULT_ROUTE_ID, routeStops } from '../lib/routes.js'
+import { DEFAULT_ROUTE_ID, routeStopRadius, routeStops, stationDetails } from '../lib/routes.js'
 import { loadRoutesData } from '../lib/routeStore.js'
-
-const stationDetails = {
-  'Слюдянка-1': { shot: 'Мраморный вокзал Слюдянки, берег Байкала.' },
-  Байкальск: { shot: 'Берег Южного Байкала.', info: 'Город у подножия Хамар-Дабана.' },
-  Мысовая: { shot: 'Южное побережье Байкала.' },
-  'Иркутск-Пасс.': { shot: 'Исторический вокзал Иркутска.', info: 'Вокзал построен в 1906–1907 годах.' },
-  'Улан-Удэ': { shot: 'Вокзал и площадь перед ним.', info: 'Столица Бурятии.' },
-  'Чита-2': { shot: 'Вокзал Читы.' },
-  'Хабаровск-1': { shot: 'Вокзал Хабаровска.' },
-  Владивосток: { shot: 'Вокзал Владивостока.', info: 'Конечная станция Транссиба.' },
-  'Москва (Ярославский вокзал)': { shot: 'Ярославский вокзал.', info: 'Начало Транссиба.' },
-  'Киров-Пасс.': { shot: 'Вокзал Кирова.' },
-  'Пермь-2': { shot: 'Вокзал Перми.' },
-  'Екатеринбург-Пасс.': { shot: 'Вокзал Екатеринбурга.' },
-  'Красноярск-Пасс.': { shot: 'Вокзал Красноярска.' },
-}
 
 const cleanName = (name) => name?.replace('Пасс.', 'пас.')
 const validPoint = (stop) => Number.isFinite(stop.lat) && Number.isFinite(stop.lon)
@@ -181,7 +165,6 @@ export default function MapLens({ section, sections, onClose, onGoSection, onSav
       weight: 3,
       opacity: 0.9,
       lineCap: 'round',
-      dashArray: '2 8',
     }).addTo(routeMarkers.current)
     const passed = routePoints.filter((stop) => stop.n <= (currentStop?.n ?? 1)).map((stop) => [stop.lat, stop.lon])
     passedLine.current = L.polyline(passed, {
@@ -192,7 +175,7 @@ export default function MapLens({ section, sections, onClose, onGoSection, onSav
     }).addTo(instance)
     routePoints.forEach((stop) => {
       const marker = L.circleMarker([stop.lat, stop.lon], {
-        radius: stop.n === currentStop?.n ? 7 : 3,
+        radius: stop.n === currentStop?.n ? 7 : routeStopRadius(stop),
         color: '#fff',
         weight: 1.5,
         fillColor: stop.n === currentStop?.n ? '#e48a45' : '#2f5141',
@@ -414,6 +397,7 @@ export default function MapLens({ section, sections, onClose, onGoSection, onSav
                 {stationDetails[detailsStop.name]?.shot && <p>📷 {stationDetails[detailsStop.name].shot}</p>}
                 {stationDetails[detailsStop.name]?.info && <p>{stationDetails[detailsStop.name].info}</p>}
                 <p>Прибытие: {detailsStop.arr && detailsStop.arr !== '—' ? detailsStop.arr : '—'}</p>
+                <p>Стоянка: {detailsStop.stay?.replace('⏱ ', '') || '—'}</p>
                 <p>Отправление: {detailsStop.dep && detailsStop.dep !== '—' ? detailsStop.dep : '—'}</p>
                 {detailsStop.elapsed && <p>В пути: {detailsStop.elapsed}</p>}
               </article>

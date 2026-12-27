@@ -1,5 +1,5 @@
 import { loadRoutesData } from './routeStore.js'
-import { routeStops } from './routes.js'
+import { DEFAULT_ROUTE_ID, routeStops } from './routes.js'
 
 export const newMapPage = () => ({
   center: [55, 90],
@@ -20,7 +20,23 @@ export function mapPageError(map) {
   if (map.routeId != null && (typeof map.routeId !== 'string' || !map.routeId)) {
     return 'Некорректный маршрут страницы карты.'
   }
+  if (map.stopId != null && (typeof map.stopId !== 'string' || !map.stopId)) {
+    return 'Некорректная остановка маршрута.'
+  }
   return ''
+}
+
+export function mapStopIndex(map, stops) {
+  if (map.stopId != null) return stops.findIndex((stop) => stop.id === map.stopId)
+  const addedStopIndex = map.routeId === DEFAULT_ROUTE_ID
+    ? stops.findIndex((stop) => stop.id === 'transsib-kisly-klyuch')
+    : -1
+  if (addedStopIndex >= 0) {
+    const originalStopIndex = stops.findIndex((stop) => stop.id === `transsib-${map.stop + 1}`)
+    if (originalStopIndex >= 0) return originalStopIndex
+    return map.stop >= addedStopIndex ? map.stop + 1 : map.stop
+  }
+  return map.stop
 }
 
 export function zoomForWidth(map, width) {

@@ -19,6 +19,7 @@ import MapPlacementEditor from './MapPlacementEditor.jsx'
 import SpreadImages from './SpreadImages.jsx'
 import SpreadText from './SpreadText.jsx'
 import { mapItemFrame, newMapPage } from '../lib/mapPages.js'
+import { resetBookMaps } from '../lib/bookMapInteractions.js'
 import { pageDeletionImpact } from '../lib/pageActions.js'
 import { overlapsPage } from '../lib/spreadImages.js'
 import { Confirm, NumberAsk } from './Dialog.jsx'
@@ -411,6 +412,10 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
   useLayoutEffect(() => {
     layout(posRef.current)
   }, [layout, posRef, index, pages, box])
+
+  useEffect(() => {
+    if (stageRef.current) resetBookMaps(stageRef.current)
+  }, [index])
 
   useEffect(() => {
     const stage = stageRef.current
@@ -1259,7 +1264,7 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
                   <div
                     key={i}
                     data-i={i}
-                    className="leaf"
+                    className={'leaf' + (i === index - 1 ? ' leaf-current-left' : i === index ? ' leaf-current-right' : '')}
                     style={{ width: box.w, height: box.h, ...leafTransform(i, posRef.current) }}
                     ref={(el) => {
                       if (el) leafEls.current.set(i, el)
