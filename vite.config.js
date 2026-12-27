@@ -9,6 +9,9 @@ import react from '@vitejs/plugin-react'
 export default defineConfig({
   base: process.env.BASE_PATH || '/',
   plugins: [react()],
-  server: { port: 5173 },
+  server: {
+    port: 5173,
+    fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/local-videos/**'] },
+  },
   build: { assetsInlineLimit: 0 },
 })

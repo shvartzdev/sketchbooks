@@ -139,6 +139,7 @@ function makePages(bookId, items, startOrder) {
     lat: Number.isFinite(item.lat) ? item.lat : null,
     lon: Number.isFinite(item.lon) ? item.lon : null,
     ...(item.map ? { map: item.map } : {}),
+    ...(item.localVideos?.length ? { localVideos: item.localVideos } : {}),
     note: '',
     createdAt: Date.now(),
   }))

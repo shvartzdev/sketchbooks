@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { addPages, addPageText, deletePages, getBook, insertPages, listPages, saveMapGroup, saveSpreadImage, saveSpreadText, updateBook, updatePage, updatePagesLocation, uid } from '../lib/db.js'
 import { prepareScans } from '../lib/images.js'
 import { askPermission, folderState, getFolder, syncBook } from '../lib/folder.js'
@@ -33,6 +33,7 @@ import { Confirm, NumberAsk } from './Dialog.jsx'
  */
 
 const WINDOW = 6 // сколько листов держим смонтированными по каждую сторону
+const LocalVideo = import.meta.env.DEV ? lazy(() => import('./LocalVideo.jsx')) : null
 
 /*
  * Стопка под разворотом. Каждый следующий лист выступает чуть меньше
@@ -64,6 +65,7 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
   const [deleting, setDeleting] = useState(false)
   const [zoom, setZoom] = useState(null) // страница, открытая крупно (витрина)
   const [photoZoom, setPhotoZoom] = useState(null)
+  const [videoOpen, setVideoOpen] = useState(false)
   const [marksOpen, setMarksOpen] = useState(false) // панель закладок
   const [mapOpen, setMapOpen] = useState(false)
   const [mapPickRequest, setMapPickRequest] = useState(0)
@@ -430,7 +432,7 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
   useEffect(() => {
     const onKey = (e) => {
       if (e.target.matches?.('input, textarea')) return
-      if (mapPlacement !== null || ask || zoom !== null || photoZoom !== null)
+      if (mapPlacement !== null || ask || zoom !== null || photoZoom !== null || videoOpen)
         return // модалки разбираются с клавишами сами
       if (e.key === 'Escape') {
         onBack()
@@ -455,7 +457,7 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
       window.removeEventListener('keyup', onKeyUp)
       window.removeEventListener('blur', onBlur)
     }
-  }, [ask, goTo, mapPlacement, maxTurn, onBack, photoZoom, step, zoom])
+  }, [ask, goTo, mapPlacement, maxTurn, onBack, photoZoom, step, videoOpen, zoom])
 
   // сообщение само уходит: это уведомление, а не диалог
   useEffect(() => {
@@ -1182,6 +1184,18 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
                         <span className="add-card-title">Карта</span>
                         <span className="add-card-caption">Разместить на странице или развороте</span>
                       </button>
+                      <button
+                        type="button"
+                        className="add-card"
+                        disabled={!activePages.length}
+                        onClick={() => {
+                          setAddMenuOpen(false)
+                          setVideoOpen(true)
+                        }}
+                      >
+                        <span className="add-card-title">Видео</span>
+                        <span className="add-card-caption">Только в мастерской</span>
+                      </button>
                     </div>
                     <button
                       type="button"
@@ -1350,6 +1364,21 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
                   />
                 ))}
               </div>
+            )}
+            {LocalVideo && activePages.length > 0 && (
+              <Suspense fallback={null}>
+                <LocalVideo
+                  book={book}
+                  pages={spreadPages}
+                  width={box.w * 2}
+                  height={box.h}
+                  open={videoOpen}
+                  onOpen={() => setVideoOpen(true)}
+                  onClose={() => setVideoOpen(false)}
+                  onBookChange={setBook}
+                  onChange={reload}
+                />
+              </Suspense>
             )}
             {EDITOR && drafts.length > 0 && !textItem && (
               <SpreadImages drafts={drafts} pages={spreadPages} aspect={aspect} width={box.w * 2} height={box.h}
@@ -1569,6 +1598,8 @@ export default function BookView({ bookId, onBack, entrance = null, onEntered })
             {impact.splitMap && ' Другая карта разделится между разворотами.'}
             {impact.shiftsSpreads && ' Последующие страницы изменят положение на разворотах.'}
             {impact.affectsBookmarks && ' Границы закладок на этих страницах изменятся или перестанут отображаться.'}
+            {ask.pages.some((target) => pages.find((page) => page.id === target.id)?.localVideos?.length > 0) &&
+              ' Привязки видео будут удалены, но сами видеофайлы останутся в папке local-videos.'}
           </>}
           busy={deleting}
           onCancel={() => { if (!deleting) setAsk(null) }}
